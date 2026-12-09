@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analytics &amp; Database Reports — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up" id="reportsMain"></main>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.requireAuth(['librarian', 'member']);
+      if (!session) return;
+
+      const isLibrarian = session.role === 'librarian';
+      App.renderHeader('reports');
+      App.renderFooter();
+
+      const analytics = App.getAnalytics();
+      const db = App.getDB();
+      const main = document.getElementById('reportsMain');
+
+      if (!analytics) {
+        main.innerHTML = `<div class="panel"><h2>Database Analytics Unavailable</h2><p>Start the Python Flask server to query SQLite analytics.</p></div>`;
+        return;
+      }
+
+      const counts = analytics.tableCounts || {};
+      const myLoans = isLibrarian ? db.loans : db.loans.filter(l => l.memberId === session.userId);
+      const myReturnedOnTime = myLoans.filter(l => l.status === 'returned' && Number(l.daysLate || 0) === 0).length;
+      const myReturnedTotal = myLoans.filter(l => l.status === 'returned').length;
+
+      main.innerHTML = `
+        <div class="page-header">
+          <div>
+            <div class="eyebrow">SQLite Database Intelligence &bull; ${App.escapeHtml(analytics.dbPath || 'sovereign_books.db')}</div>
+            <h1 class="page-title">${isLibrarian ? 'Library Analytics &amp; SQL Reports' : 'My Reading Statistics &amp; Exports'}</h1>
+            <p class="page-subtitle">Live aggregate queries computed directly from the Sovereign Books SQLite database.</p>
+          </div>
+          <div style="display:flex;gap:0.65rem;flex-wrap:wrap;" class="no-print">
+            ${isLibrarian ? `<a href="/api/export/books.csv" class="btn btn-outline btn-sm">&#8681; Books CSV</a>` : ''}
+            <a href="/api/export/loans.csv" class="btn btn-outline btn-sm">&#8681; Loans CSV</a>
+            <a href="/api/export/fines.csv" class="btn btn-outline btn-sm">&#8681; Fines CSV</a>
+            <button type="button" class="btn btn-gold btn-sm" id="btnPrintAnalytics">&#128424; Print Report</button>
+          </div>
+        </div>
+
+        <section class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">SQLite Books Rows</div>
+            <div class="stat-value">${counts.books || 0}</div>
+            <div class="stat-note">${analytics.categories.length} subject categories</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">${isLibrarian ? 'Registered Patrons' : 'My Total Loans'}</div>
+            <div class="stat-value">${isLibrarian ? (counts.members || 0) : myLoans.length}</div>
+            <div class="stat-note">${isLibrarian ? 'Stored in members table' : `${myReturnedOnTime}/${myReturnedTotal} returned on time`}</div>
+          </div>
+          <div class="stat-card rose">
+            <div class="stat-label">Circulation &amp; Holds</div>
+            <div class="stat-value">${(counts.loans || 0) + (counts.reservations || 0)}</div>
+            <div class="stat-note">${counts.loans || 0} loans &bull; ${counts.reservations || 0} holds</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Audit Log Entries</div>
+            <div class="stat-value">${counts.activity_logs || 0}</div>
+            <div class="stat-note">Tracked in activity_logs table</div>
+          </div>
+        </section>
+
+        <section class="panel" style="margin-bottom:1.5rem;">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Collection Distribution by Category</h2>
+              <p class="page-subtitle" style="margin:0.2rem 0 0;">Aggregated via SQL <code>GROUP BY category</code>.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Titles</th>
+                  <th>Total Copies</th>
+                  <th>Available</th>
+                  <th>Checked Out</th>
+                  <th>Utilization</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${analytics.categories.map(c => {
+                  const pct = c.totalCopies ? Math.round((c.borrowedCopies / c.totalCopies) * 100) : 0;
+                  return `
+                    <tr>
+                      <td><strong>${App.escapeHtml(c.category)}</strong></td>
+                      <td>${c.titles}</td>
+                      <td>${c.totalCopies}</td>
+                      <td><span class="badge badge-available">${c.availableCopies}</span></td>
+                      <td>${c.borrowedCopies}</td>
+                      <td style="min-width:140px;">
+                        <div style="display:flex;align-items:center;gap:0.5rem;">
+                          <div style="flex:1;height:8px;background:var(--bg-slate);border-radius:999px;overflow:hidden;">
+                            <div style="width:${pct}%;height:100%;background:var(--royal-navy);"></div>
+                          </div>
+                          <span style="font-size:0.78rem;color:var(--text-muted);">${pct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" style="margin-bottom:1.5rem;">
+          <div class="panel-header">
+            <h2 class="panel-title">Most Circulated Editions</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Edition</th>
+                  <th>Category</th>
+                  <th>Shelf Availability</th>
+                  <th>Total Recorded Loans</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${analytics.topBooks.map(b => `
+                  <tr>
+                    <td>
+                      <div class="book-cell">
+                        <img class="book-thumb" src="${App.escapeHtml(b.image)}" alt="${App.escapeHtml(b.title)}">
+                        <div>
+                          <a href="book-detail.html?id=${encodeURIComponent(b.id)}"><strong>${App.escapeHtml(b.title)}</strong></a>
+                          <div style="font-size:0.78rem;color:var(--text-muted);">${App.escapeHtml(b.author)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>${App.escapeHtml(b.category)}</td>
+                    <td>${b.availableCopies} / ${b.totalCopies}</td>
+                    <td><strong>${b.loanCount}</strong> loan(s)</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        ${isLibrarian ? `
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Patron Activity &amp; Fine Standing</h2>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Tier</th>
+                    <th>Total Loans</th>
+                    <th>Active Loans</th>
+                    <th>Unpaid Fines</th>
+                    <th>Collected Fines</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${analytics.memberStats.map(m => `
+                    <tr>
+                      <td><strong>${App.escapeHtml(m.name)}</strong> <span style="font-size:0.76rem;color:var(--text-soft);">(${App.escapeHtml(m.id)})</span></td>
+                      <td><span class="badge badge-available">${App.escapeHtml(m.tier)}</span></td>
+                      <td>${m.totalLoans}</td>
+                      <td>${m.activeLoans || 0}</td>
+                      <td><strong style="color:${m.unpaidFines > 0 ? 'var(--danger-text)' : 'var(--success-text)'};">${App.formatCurrency(m.unpaidFines)}</strong></td>
+                      <td>${App.formatCurrency(m.paidFines)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ` : ''}
+      `;
+
+      document.getElementById('btnPrintAnalytics').addEventListener('click', () => {
+        App.triggerPrintReport('SQLite Circulation Analytics', isLibrarian ? 'Library-Wide Inventory & Patron Report' : `Patron Statistics: ${session.name}`);
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Books Catalogue — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up">
+    <div class="page-header">
+      <div>
+        <div class="eyebrow" id="booksEyebrow">The Royal Collection</div>
+        <h1 class="page-title">Books Catalogue</h1>
+        <p class="page-subtitle" id="booksSubtitle">Search, browse, and inspect photographed editions in Sovereign Books.</p>
+      </div>
+      <div style="display:flex;gap:0.75rem;flex-wrap:wrap;" class="no-print" id="booksHeaderActions"></div>
+    </div>
+
+    <div class="filter-bar">
+      <div class="search-input-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="M21 21l-4.35-4.35"></path>
+        </svg>
+        <input type="text" id="bookSearch" class="input" placeholder="Search books by title, author, ISBN, shelf, or ID...">
+      </div>
+      <div style="min-width:200px;">
+        <select id="bookCategoryFilter" class="select">
+          <option value="">All Categories</option>
+        </select>
+      </div>
+      <div style="min-width:170px;">
+        <select id="bookAvailFilter" class="select">
+          <option value="">All Availability</option>
+          <option value="available">Available Only</option>
+          <option value="out">Checked Out</option>
+        </select>
+      </div>
+      <span id="booksCountBadge" class="badge badge-available" style="padding:0.42rem 0.85rem;">24 editions</span>
+    </div>
+
+    <div id="booksPillBar" class="cat-pill-bar no-print"></div>
+
+    <div id="booksGrid" class="book-grid"></div>
+  </main>
+
+  <!-- Add / Edit Book Modal (Librarian Only) -->
+  <div class="modal-backdrop" id="bookModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="bookModalTitle">Add New Edition</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="closeBookModal">&times;</button>
+      </div>
+      <form id="bookForm">
+        <input type="hidden" id="editBookId">
+
+        <div class="form-group">
+          <label class="form-label" for="bookImageSelect">Edition Cover Photograph</label>
+          <div style="display:flex;gap:0.85rem;align-items:center;">
+            <img id="bookCoverPreview" src="assets/images/book-rosewood.jpg" alt="Cover preview" style="width:62px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--border-gold);">
+            <select id="bookImageSelect" class="select"></select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="bookTitle">Book Title</label>
+          <input type="text" id="bookTitle" class="input" required placeholder="e.g. Whispers in the Rosewood">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="bookAuthor">Author</label>
+            <input type="text" id="bookAuthor" class="input" required placeholder="e.g. Eleanor Vance">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bookCategory">Category</label>
+            <input type="text" id="bookCategory" class="input" required placeholder="e.g. Literature">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="bookIsbn">ISBN</label>
+            <input type="text" id="bookIsbn" class="input" required placeholder="9780141036144">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bookShelf">Shelf Code</label>
+            <input type="text" id="bookShelf" class="input" required placeholder="LIT-B09">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="bookYear">Publication Year</label>
+            <input type="number" id="bookYear" class="input" required min="1400" max="2100" value="2024">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bookCopies">Total Copies</label>
+            <input type="number" id="bookCopies" class="input" required min="1" max="100" value="3">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="bookDesc">Edition Notes</label>
+          <textarea id="bookDesc" class="textarea" rows="2" placeholder="Binding details or reading room notes..."></textarea>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+          <button type="button" class="btn btn-outline" id="cancelBookModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveBookBtn">Save Edition</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.requireAuth(['librarian', 'member']);
+      if (!session) return;
+
+      const isLibrarian = session.role === 'librarian';
+      App.renderHeader('books');
+      App.renderFooter();
+
+      const headerActions = document.getElementById('booksHeaderActions');
+      if (isLibrarian) {
+        document.getElementById('booksEyebrow').textContent = 'Librarian Catalogue Management';
+        document.getElementById('booksSubtitle').textContent = 'Search, add, edit, or delete editions in the Royal Collection.';
+        headerActions.innerHTML = `
+          <button type="button" class="btn btn-primary" id="btnAddBook">+ Add New Book</button>
+          <button type="button" class="btn btn-gold" id="btnPrintBooks">&#128424; Print Catalogue</button>
+        `;
+      } else {
+        document.getElementById('booksEyebrow').textContent = 'Member Reading Catalogue';
+        document.getElementById('booksSubtitle').textContent = 'Search available editions and select a title to borrow.';
+        headerActions.innerHTML = `
+          <a href="issue.html" class="btn btn-primary">Go to Borrow Page &rarr;</a>
+        `;
+      }
+
+      // Populate Cover Photo Dropdown
+      const imgSelect = document.getElementById('bookImageSelect');
+      const imgPreview = document.getElementById('bookCoverPreview');
+      App.AVAILABLE_COVER_IMAGES.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.path;
+        opt.textContent = item.label;
+        imgSelect.appendChild(opt);
+      });
+      imgSelect.addEventListener('change', () => {
+        imgPreview.src = imgSelect.value;
+      });
+
+      function populateCategories() {
+        const db = App.getDB();
+        const catFilter = document.getElementById('bookCategoryFilter');
+        const current = catFilter.value;
+        const cats = [...new Set(db.books.map(b => b.category))].sort();
+        catFilter.innerHTML = '<option value="">All Categories</option>' +
+          cats.map(c => `<option value="${App.escapeHtml(c)}">${App.escapeHtml(c)}</option>`).join('');
+        catFilter.value = current;
+        renderCategoryPills(cats, db.books);
+      }
+
+      function renderCategoryPills(cats, booksList) {
+        const bar = document.getElementById('booksPillBar');
+        const active = document.getElementById('bookCategoryFilter').value;
+        bar.innerHTML = [
+          `<button type="button" class="cat-pill ${active === '' ? 'active' : ''}" data-cat="">All (${booksList.length})</button>`,
+          ...cats.map(c => {
+            const cnt = booksList.filter(b => b.category === c).length;
+            return `<button type="button" class="cat-pill ${active === c ? 'active' : ''}" data-cat="${App.escapeHtml(c)}">${App.escapeHtml(c)} (${cnt})</button>`;
+          })
+        ].join('');
+        bar.querySelectorAll('.cat-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('bookCategoryFilter').value = btn.dataset.cat;
+            renderCategoryPills(cats, App.getDB().books);
+            renderBooks();
+          });
+        });
+      }
+
+      function renderBooks() {
+        const db = App.getDB();
+        const q = document.getElementById('bookSearch').value.trim().toLowerCase();
+        const cat = document.getElementById('bookCategoryFilter').value;
+        const avail = document.getElementById('bookAvailFilter').value;
+
+        const filtered = db.books.filter(b => {
+          if (cat && b.category !== cat) return false;
+          if (avail === 'available' && b.availableCopies <= 0) return false;
+          if (avail === 'out' && b.availableCopies > 0) return false;
+          if (!q) return true;
+          return `${b.id} ${b.title} ${b.author} ${b.isbn} ${b.shelf} ${b.category}`.toLowerCase().includes(q);
+        });
+
+        document.getElementById('booksCountBadge').textContent = `${filtered.length} of ${db.books.length} editions`;
+
+        const grid = document.getElementById('booksGrid');
+        if (!filtered.length) {
+          grid.innerHTML = `
+            <div class="panel" style="grid-column:1/-1;text-align:center;padding:2.5rem;">
+              <h3 style="font-family:var(--font-serif);margin:0 0 0.4rem;">No Books Found</h3>
+              <p style="color:var(--text-muted);margin:0;">Adjust your search filters${isLibrarian ? ' or add a new book.' : '.'}</p>
+            </div>
+          `;
+          return;
+        }
+
+        grid.innerHTML = filtered.map((b, idx) => {
+          const isAvail = b.availableCopies > 0;
+          const actionButtons = isLibrarian
+            ? `
+              <div class="book-card-actions no-print">
+                <a href="issue.html?bookId=${encodeURIComponent(b.id)}" class="btn btn-sm btn-outline" style="flex:1;${isAvail ? '' : 'opacity:0.5;pointer-events:none;'}">Issue</a>
+                <button type="button" class="btn btn-sm btn-outline btn-edit-book" data-id="${App.escapeHtml(b.id)}">Edit</button>
+                <button type="button" class="btn btn-sm btn-danger btn-del-book" data-id="${App.escapeHtml(b.id)}">Delete</button>
+              </div>
+            `
+            : `
+              <div class="book-card-actions no-print">
+                ${isAvail
+                  ? `<a href="issue.html?bookId=${encodeURIComponent(b.id)}" class="btn btn-sm btn-primary" style="width:100%;">Borrow This Book &rarr;</a>`
+                  : `<span class="btn btn-sm btn-outline" style="width:100%;opacity:0.55;cursor:not-allowed;">Currently Checked Out</span>`}
+              </div>
+            `;
+
+          return `
+            <article class="book-card" style="animation-delay:${Math.min(idx * 22, 280)}ms;">
+              <a href="book-detail.html?id=${encodeURIComponent(b.id)}" class="book-cover-wrap">
+                <img src="${App.escapeHtml(b.image)}" alt="${App.escapeHtml(b.title)}" loading="lazy">
+              </a>
+              <div class="book-card-body">
+                <div class="book-meta">${App.escapeHtml(b.category)} &bull; ${App.escapeHtml(b.year)} &bull; ${App.escapeHtml(b.id)}</div>
+                <h3 class="book-title"><a href="book-detail.html?id=${encodeURIComponent(b.id)}">${App.escapeHtml(b.title)}</a></h3>
+                <p class="book-author">${App.escapeHtml(b.author)}</p>
+                <div class="book-footer">
+                  <div class="book-avail-row">
+                    <span class="badge ${isAvail ? 'badge-available' : 'badge-out'}">
+                      ${isAvail ? '&#9711; Available' : '&#9679; Out'}
+                    </span>
+                    <strong style="font-size:0.86rem;">${b.availableCopies} / ${b.totalCopies}</strong>
+                  </div>
+                  <div class="book-shelf-isbn">Shelf ${App.escapeHtml(b.shelf)} &bull; ISBN ${App.escapeHtml(b.isbn)}</div>
+                  ${actionButtons}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        if (isLibrarian) {
+          grid.querySelectorAll('.btn-edit-book').forEach(btn => {
+            btn.addEventListener('click', () => openEditModal(btn.dataset.id));
+          });
+          grid.querySelectorAll('.btn-del-book').forEach(btn => {
+            btn.addEventListener('click', () => deleteBook(btn.dataset.id));
+          });
+        }
+      }
+
+      const modal = document.getElementById('bookModal');
+      function openAddModal() {
+        document.getElementById('bookModalTitle').textContent = 'Add New Edition';
+        document.getElementById('editBookId').value = '';
+        document.getElementById('bookForm').reset();
+        imgSelect.value = App.AVAILABLE_COVER_IMAGES[0].path;
+        imgPreview.src = imgSelect.value;
+        modal.classList.add('open');
+      }
+
+      function openEditModal(bookId) {
+        const db = App.getDB();
+        const b = db.books.find(x => x.id === bookId);
+        if (!b) return;
+        document.getElementById('bookModalTitle').textContent = `Edit ${b.title}`;
+        document.getElementById('editBookId').value = b.id;
+        document.getElementById('bookTitle').value = b.title;
+        document.getElementById('bookAuthor').value = b.author;
+        document.getElementById('bookCategory').value = b.category;
+        document.getElementById('bookIsbn').value = b.isbn;
+        document.getElementById('bookShelf').value = b.shelf;
+        document.getElementById('bookYear').value = b.year;
+        document.getElementById('bookCopies').value = b.totalCopies;
+        document.getElementById('bookDesc').value = b.description || '';
+        imgSelect.value = b.image;
+        imgPreview.src = b.image;
+        modal.classList.add('open');
+      }
+
+      function closeModal() {
+        modal.classList.remove('open');
+      }
+
+      function deleteBook(bookId) {
+        const db = App.getDB();
+        const activeCount = db.loans.filter(l => l.bookId === bookId && l.status === 'issued').length;
+        if (activeCount > 0) {
+          App.showToast(`Cannot delete: ${activeCount} copy/copies are currently issued to members.`, 'error');
+          return;
+        }
+        const book = db.books.find(b => b.id === bookId);
+        if (!book) return;
+        if (!confirm(`Delete "${book.title}" from the Sovereign Books catalogue?`)) return;
+        db.books = db.books.filter(b => b.id !== bookId);
+        App.saveDB(db);
+        App.showToast(`Removed "${book.title}".`);
+        populateCategories();
+        renderBooks();
+      }
+
+      if (isLibrarian) {
+        document.getElementById('btnAddBook').addEventListener('click', openAddModal);
+        document.getElementById('btnPrintBooks').addEventListener('click', () => {
+          App.triggerPrintReport('Royal Books Catalogue', 'Complete Inventory & Shelf Availability');
+        });
+        document.getElementById('closeBookModal').addEventListener('click', closeModal);
+        document.getElementById('cancelBookModal').addEventListener('click', closeModal);
+
+        document.getElementById('bookForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const db = App.getDB();
+          const editId = document.getElementById('editBookId').value;
+          const totalCopies = Math.max(1, parseInt(document.getElementById('bookCopies').value, 10) || 1);
+
+          const payload = {
+            title: document.getElementById('bookTitle').value.trim(),
+            author: document.getElementById('bookAuthor').value.trim(),
+            category: document.getElementById('bookCategory').value.trim(),
+            isbn: document.getElementById('bookIsbn').value.trim(),
+            shelf: document.getElementById('bookShelf').value.trim(),
+            year: parseInt(document.getElementById('bookYear').value, 10) || 2024,
+            totalCopies,
+            image: imgSelect.value,
+            description: document.getElementById('bookDesc').value.trim()
+          };
+
+          if (editId) {
+            const idx = db.books.findIndex(b => b.id === editId);
+            if (idx !== -1) {
+              const existing = db.books[idx];
+              const checkedOut = Math.max(0, existing.totalCopies - existing.availableCopies);
+              if (totalCopies < checkedOut) {
+                App.showToast(`Total copies cannot be less than currently issued copies (${checkedOut}).`, 'error');
+                return;
+              }
+              db.books[idx] = {
+                ...existing,
+                ...payload,
+                availableCopies: totalCopies - checkedOut
+              };
+              App.saveDB(db);
+              App.showToast(`Updated "${payload.title}".`);
+            }
+          } else {
+            const newBook = {
+              id: App.generateId('B', db.books),
+              ...payload,
+              availableCopies: totalCopies
+            };
+            db.books.unshift(newBook);
+            App.saveDB(db);
+            App.showToast(`Added "${payload.title}" to the Royal Collection.`);
+          }
+          closeModal();
+          populateCategories();
+          renderBooks();
+        });
+      }
+
+      document.getElementById('bookSearch').addEventListener('input', renderBooks);
+      document.getElementById('bookCategoryFilter').addEventListener('change', () => {
+        const dbNow = App.getDB();
+        const cats = [...new Set(dbNow.books.map(b => b.category))].sort();
+        renderCategoryPills(cats, dbNow.books);
+        renderBooks();
+      });
+      document.getElementById('bookAvailFilter').addEventListener('change', renderBooks);
+
+      populateCategories();
+      renderBooks();
+    })();
+  </script>
+</body>
+</html>

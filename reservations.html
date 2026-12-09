@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reservations &amp; Holds — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up">
+    <div class="page-header">
+      <div>
+        <div class="eyebrow" id="resEyebrow">Reading Room Holds Queue</div>
+        <h1 class="page-title" id="resTitle">Book Reservations &amp; Holds</h1>
+        <p class="page-subtitle" id="resSubtitle">Reserve editions ahead of your visit or manage active patron holds stored in SQLite.</p>
+      </div>
+      <div class="no-print">
+        <button type="button" class="btn btn-gold" id="btnPrintHolds">&#128424; Print Holds Ledger</button>
+      </div>
+    </div>
+
+    <section class="split-grid no-print" style="margin-bottom:2rem;">
+      <!-- Place Hold Form -->
+      <div class="panel">
+        <h2 class="panel-title" style="margin-bottom:1rem;">Place a Book Hold</h2>
+        <form id="reservationForm">
+          <div class="form-group">
+            <label class="form-label" for="resBookSelect">Book Edition</label>
+            <select id="resBookSelect" class="select" required></select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="resMemberSelect">Patron Account</label>
+            <select id="resMemberSelect" class="select" required></select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="resNotesInput">Pickup / Reading Room Notes</label>
+            <input type="text" id="resNotesInput" class="input" placeholder="e.g. Hold at East Pavilion Desk for Saturday">
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:0.82rem;">
+            Confirm Reservation Hold
+          </button>
+        </form>
+      </div>
+
+      <!-- Summary Stats -->
+      <div class="panel">
+        <h2 class="panel-title" style="margin-bottom:1rem;">Hold Queue Overview</h2>
+        <div class="stats-grid" id="resStatsGrid" style="margin-bottom:0;"></div>
+      </div>
+    </section>
+
+    <div class="filter-bar no-print">
+      <div class="search-input-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="M21 21l-4.35-4.35"></path>
+        </svg>
+        <input type="text" id="resSearch" class="input" placeholder="Search holds by ID, book title, or patron...">
+      </div>
+      <div style="min-width:180px;">
+        <select id="resStatusFilter" class="select">
+          <option value="">All Hold Statuses</option>
+          <option value="ready">Ready</option>
+          <option value="pending">Pending</option>
+          <option value="fulfilled">Fulfilled</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hold ID</th>
+              <th>Book Edition</th>
+              <th>Patron</th>
+              <th>Reserved</th>
+              <th>Pickup By</th>
+              <th>Status</th>
+              <th class="no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="resTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.requireAuth(['librarian', 'member']);
+      if (!session) return;
+
+      const isLibrarian = session.role === 'librarian';
+      App.renderHeader('reservations');
+      App.renderFooter();
+
+      if (!isLibrarian) {
+        document.getElementById('resEyebrow').textContent = 'Member Holds Sanctuary';
+        document.getElementById('resTitle').textContent = 'My Book Holds';
+        document.getElementById('resSubtitle').textContent = 'Place holds on editions for pickup and review your reservation status.';
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const initialBookId = params.get('bookId') || '';
+
+      function populateFormSelects() {
+        const db = App.getDB();
+        const bookSelect = document.getElementById('resBookSelect');
+        bookSelect.innerHTML = db.books.map(b =>
+          `<option value="${App.escapeHtml(b.id)}">${App.escapeHtml(b.title)} (${b.availableCopies}/${b.totalCopies} avail)</option>`
+        ).join('');
+        if (initialBookId) {
+          bookSelect.value = initialBookId;
+        }
+
+        const memberSelect = document.getElementById('resMemberSelect');
+        if (isLibrarian) {
+          memberSelect.innerHTML = db.members
+            .filter(m => m.status === 'active')
+            .map(m => `<option value="${App.escapeHtml(m.id)}">${App.escapeHtml(m.name)} (${App.escapeHtml(m.id)})</option>`)
+            .join('');
+          memberSelect.disabled = false;
+        } else {
+          memberSelect.innerHTML = `<option value="${App.escapeHtml(session.userId)}">${App.escapeHtml(session.name)} (${App.escapeHtml(session.userId)})</option>`;
+          memberSelect.disabled = true;
+        }
+      }
+
+      function getScopedReservations() {
+        const db = App.getDB();
+        const list = db.reservations || [];
+        return isLibrarian ? list : list.filter(r => r.memberId === session.userId);
+      }
+
+      function renderStats() {
+        const list = getScopedReservations();
+        const ready = list.filter(r => r.status === 'ready').length;
+        const pending = list.filter(r => r.status === 'pending').length;
+        const fulfilled = list.filter(r => r.status === 'fulfilled').length;
+
+        document.getElementById('resStatsGrid').innerHTML = `
+          <div class="stat-card">
+            <div class="stat-label">Ready for Pickup</div>
+            <div class="stat-value">${ready}</div>
+            <div class="stat-note">Available on Reading Room shelf</div>
+          </div>
+          <div class="stat-card rose">
+            <div class="stat-label">Pending Queue</div>
+            <div class="stat-value">${pending}</div>
+            <div class="stat-note">Awaiting return or processing</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Fulfilled Holds</div>
+            <div class="stat-value">${fulfilled}</div>
+            <div class="stat-note">Completed reservations</div>
+          </div>
+        `;
+      }
+
+      function badgeClass(status) {
+        if (status === 'ready' || status === 'fulfilled') return 'badge-available';
+        if (status === 'pending') return 'badge-overdue';
+        return 'badge-out';
+      }
+
+      function renderTable() {
+        const db = App.getDB();
+        const q = document.getElementById('resSearch').value.trim().toLowerCase();
+        const statusFilter = document.getElementById('resStatusFilter').value;
+
+        const filtered = getScopedReservations().filter(r => {
+          if (statusFilter && r.status !== statusFilter) return false;
+          if (!q) return true;
+          const book = db.books.find(b => b.id === r.bookId) || {};
+          const member = db.members.find(m => m.id === r.memberId) || {};
+          return `${r.id} ${book.title} ${member.name} ${r.notes}`.toLowerCase().includes(q);
+        });
+
+        const tbody = document.getElementById('resTableBody');
+        if (!filtered.length) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem;">No reservation holds found.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = filtered.map(r => {
+          const book = db.books.find(b => b.id === r.bookId) || {};
+          const member = db.members.find(m => m.id === r.memberId) || {};
+          const canCancel = r.status === 'pending' || r.status === 'ready';
+
+          const actions = isLibrarian
+            ? `
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                ${r.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline btn-res-status" data-id="${App.escapeHtml(r.id)}" data-status="ready">Mark Ready</button>` : ''}
+                ${canCancel ? `<button type="button" class="btn btn-sm btn-primary btn-res-status" data-id="${App.escapeHtml(r.id)}" data-status="fulfilled">Fulfill</button>` : ''}
+                ${canCancel ? `<button type="button" class="btn btn-sm btn-outline btn-res-status" data-id="${App.escapeHtml(r.id)}" data-status="cancelled">Cancel</button>` : ''}
+                <button type="button" class="btn btn-sm btn-danger btn-res-del" data-id="${App.escapeHtml(r.id)}">Delete</button>
+              </div>
+            `
+            : `
+              <div>
+                ${canCancel
+                  ? `<button type="button" class="btn btn-sm btn-outline btn-res-status" data-id="${App.escapeHtml(r.id)}" data-status="cancelled">Cancel Hold</button>`
+                  : `<span style="font-size:0.8rem;color:var(--text-soft);">${App.escapeHtml(r.status.toUpperCase())}</span>`}
+              </div>
+            `;
+
+          return `
+            <tr>
+              <td><strong>${App.escapeHtml(r.id)}</strong></td>
+              <td>
+                <div class="book-cell">
+                  <img class="book-thumb" src="${App.escapeHtml(book.image || 'assets/images/book-rosewood.jpg')}" alt="${App.escapeHtml(book.title)}">
+                  <div>
+                    <a href="book-detail.html?id=${encodeURIComponent(r.bookId)}"><strong>${App.escapeHtml(book.title || r.bookId)}</strong></a>
+                    <div style="font-size:0.78rem;color:var(--text-muted);">${App.escapeHtml(r.notes || '')}</div>
+                  </div>
+                </div>
+              </td>
+              <td>${App.escapeHtml(member.name || r.memberId)}</td>
+              <td>${App.formatDisplayDate(r.reservedAt)}</td>
+              <td>${App.formatDisplayDate(r.pickupBy)}</td>
+              <td><span class="badge ${badgeClass(r.status)}">${App.escapeHtml(r.status.toUpperCase())}</span></td>
+              <td class="no-print">${actions}</td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('.btn-res-status').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const res = App.updateReservationStatus(btn.dataset.id, btn.dataset.status);
+            if (!res.ok) {
+              App.showToast(res.error || 'Failed to update reservation.', 'error');
+              return;
+            }
+            App.showToast(`Hold ${btn.dataset.id} marked as ${btn.dataset.status.toUpperCase()}.`);
+            renderStats();
+            renderTable();
+          });
+        });
+
+        tbody.querySelectorAll('.btn-res-del').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!confirm(`Delete hold record ${btn.dataset.id}?`)) return;
+            const res = App.deleteReservation(btn.dataset.id);
+            if (!res.ok) {
+              App.showToast(res.error || 'Failed to delete hold.', 'error');
+              return;
+            }
+            App.showToast(`Deleted hold ${btn.dataset.id}.`);
+            renderStats();
+            renderTable();
+          });
+        });
+      }
+
+      document.getElementById('reservationForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const bookId = document.getElementById('resBookSelect').value;
+        const memberId = isLibrarian ? document.getElementById('resMemberSelect').value : session.userId;
+        const notes = document.getElementById('resNotesInput').value;
+
+        const res = App.createReservation({ bookId, memberId, notes });
+        if (!res.ok) {
+          App.showToast(res.error || 'Could not place hold.', 'error');
+          return;
+        }
+        App.showToast(`Reservation ${res.reservation.id} saved to SQLite database.`);
+        document.getElementById('resNotesInput').value = '';
+        renderStats();
+        renderTable();
+      });
+
+      document.getElementById('resSearch').addEventListener('input', renderTable);
+      document.getElementById('resStatusFilter').addEventListener('change', renderTable);
+      document.getElementById('btnPrintHolds').addEventListener('click', () => {
+        App.triggerPrintReport('Reservations & Holds Report', isLibrarian ? 'All Library Holds' : `Patron Holds: ${session.name}`);
+      });
+
+      populateFormSelects();
+      renderStats();
+      renderTable();
+    })();
+  </script>
+</body>
+</html>

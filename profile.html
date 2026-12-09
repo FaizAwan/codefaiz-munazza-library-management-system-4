@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile &amp; Activity Log — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up">
+    <div class="page-header">
+      <div>
+        <div class="eyebrow" id="profileEyebrow">Account Sanctuary</div>
+        <h1 class="page-title">Profile &amp; Database Activity</h1>
+        <p class="page-subtitle">Update your account credentials in SQLite and review recent library audit events.</p>
+      </div>
+    </div>
+
+    <section class="split-grid" style="margin-bottom:2rem;">
+      <!-- Profile Form -->
+      <div class="panel">
+        <h2 class="panel-title" style="margin-bottom:1rem;">Account Details</h2>
+        <form id="profileForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Account ID</label>
+              <input type="text" id="profId" class="input" disabled>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Role / Tier</label>
+              <input type="text" id="profRole" class="input" disabled>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="profName">Display Name</label>
+            <input type="text" id="profName" class="input" required>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Email Address</label>
+              <input type="email" id="profEmail" class="input" disabled>
+            </div>
+            <div class="form-group" id="profPhoneWrap">
+              <label class="form-label" for="profPhone">Phone Number</label>
+              <input type="text" id="profPhone" class="input">
+            </div>
+          </div>
+
+          <div style="border-top:1px solid var(--border-light);padding-top:1rem;margin-top:0.5rem;">
+            <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);margin-bottom:0.75rem;">
+              Change Password (Optional)
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="profCurPass">Current Password</label>
+                <input type="password" id="profCurPass" class="input" placeholder="Leave blank to keep current">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="profNewPass">New Password</label>
+                <input type="password" id="profNewPass" class="input" placeholder="At least 4 characters">
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:0.82rem;">
+            Save Profile to Database
+          </button>
+        </form>
+      </div>
+
+      <!-- Recent SQLite Activity Log -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">SQLite Activity Audit Log</h2>
+            <p style="margin:0.15rem 0 0;font-size:0.84rem;color:var(--text-muted);">Live events persisted in <code>activity_logs</code>.</p>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:460px;overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Action</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="activityLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.requireAuth(['librarian', 'member']);
+      if (!session) return;
+
+      App.renderHeader('profile');
+      App.renderFooter();
+
+      const isLibrarian = session.role === 'librarian';
+      const db = App.getDB();
+
+      document.getElementById('profId').value = session.userId;
+      document.getElementById('profRole').value = `${session.role.toUpperCase()} — ${session.subtitle || ''}`;
+      document.getElementById('profName').value = session.name;
+      document.getElementById('profEmail').value = session.email;
+
+      if (isLibrarian) {
+        document.getElementById('profPhoneWrap').style.display = 'none';
+      } else {
+        const mem = db.members.find(m => m.id === session.userId) || {};
+        document.getElementById('profPhone').value = mem.phone || '';
+      }
+
+      function renderLogs() {
+        const analytics = App.getAnalytics();
+        const logs = (analytics && analytics.activityLogs) || [];
+        const tbody = document.getElementById('activityLogBody');
+
+        if (!logs.length) {
+          tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);padding:2rem;">No activity recorded yet.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = logs.map(log => `
+          <tr>
+            <td style="white-space:nowrap;font-size:0.78rem;color:var(--text-soft);">${App.escapeHtml(log.createdAt)}</td>
+            <td><span class="badge badge-available">${App.escapeHtml(log.action)}</span></td>
+            <td style="font-size:0.84rem;">
+              <strong>${App.escapeHtml(log.actorName)}</strong>: ${App.escapeHtml(log.details)}
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('profileForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const res = App.updateProfile({
+          name: document.getElementById('profName').value,
+          phone: document.getElementById('profPhone').value,
+          currentPassword: document.getElementById('profCurPass').value,
+          newPassword: document.getElementById('profNewPass').value
+        });
+        if (!res.ok) {
+          App.showToast(res.error || 'Failed to update profile.', 'error');
+          return;
+        }
+        document.getElementById('profCurPass').value = '';
+        document.getElementById('profNewPass').value = '';
+        App.renderHeader('profile');
+        App.showToast('Profile saved to SQLite database.');
+        renderLogs();
+      });
+
+      renderLogs();
+    })();
+  </script>
+</body>
+</html>

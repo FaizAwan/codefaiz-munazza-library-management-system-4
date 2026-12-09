@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard &amp; Reports — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up" id="dashboardMain"></main>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.requireAuth(['librarian', 'member']);
+      if (!session) return;
+
+      App.renderHeader('dashboard');
+      App.renderFooter();
+
+      function renderLibrarianDashboard() {
+        const db = App.getDB();
+        const today = App.todayYMD();
+
+        const totalTitles = db.books.length;
+        const totalCopies = db.books.reduce((s, b) => s + Number(b.totalCopies || 0), 0);
+        const availCopies = db.books.reduce((s, b) => s + Number(b.availableCopies || 0), 0);
+        const totalMembers = db.members.length;
+        const activeLoans = db.loans.filter(l => l.status === 'issued');
+        const overdueLoans = activeLoans.filter(l => App.calculateFineDetails(l.dueDate, today).isLate);
+
+        const unpaidFines = db.fines.filter(f => f.status === 'unpaid');
+        const unpaidTotal = unpaidFines.reduce((s, f) => s + Number(f.amount || 0), 0);
+        const paidTotal = db.fines
+          .filter(f => f.status === 'paid')
+          .reduce((s, f) => s + Number(f.amount || 0), 0);
+
+        const main = document.getElementById('dashboardMain');
+        main.innerHTML = `
+          <div class="page-header">
+            <div>
+              <div class="eyebrow">Chief Librarian Sanctuary</div>
+              <h1 class="page-title">Royal Library Dashboard</h1>
+              <p class="page-subtitle">Welcome back, ${App.escapeHtml(session.name)}. Live totals across collection, patrons, circulation, and fines.</p>
+            </div>
+            <div style="display:flex;gap:0.75rem;flex-wrap:wrap;" class="no-print">
+              <button type="button" class="btn btn-gold" id="btnPrintReport">&#128424; Print Executive Report</button>
+              <button type="button" class="btn btn-outline" id="btnResetDemo">Reset Demo Data</button>
+            </div>
+          </div>
+
+          <section class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Book Collection</div>
+              <div class="stat-value">${totalTitles} <span style="font-size:1rem;color:var(--text-muted);font-family:var(--font-sans);">titles</span></div>
+              <div class="stat-note">${availCopies} of ${totalCopies} copies available on shelves</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Registered Members</div>
+              <div class="stat-value">${totalMembers}</div>
+              <div class="stat-note">${db.members.filter(m => m.status === 'active').length} active royal patrons</div>
+            </div>
+            <div class="stat-card rose">
+              <div class="stat-label">Active Issued Loans</div>
+              <div class="stat-value">${activeLoans.length}</div>
+              <div class="stat-note">${overdueLoans.length} currently overdue (${App.formatCurrency(App.DAILY_FINE_RATE)}/day)</div>
+            </div>
+            <div class="stat-card rose">
+              <div class="stat-label">Outstanding Fines</div>
+              <div class="stat-value">${App.formatCurrency(unpaidTotal)}</div>
+              <div class="stat-note">${unpaidFines.length} unpaid &bull; ${App.formatCurrency(paidTotal)} collected</div>
+            </div>
+          </section>
+
+          <section class="panel no-print">
+            <div class="panel-header">
+              <h2 class="panel-title">Quick Desk Navigation</h2>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0.9rem;">
+              <a href="books.html" class="btn btn-outline" style="justify-content:flex-start;">&#128218; Books Catalogue</a>
+              <a href="members.html" class="btn btn-outline" style="justify-content:flex-start;">&#128101; Members Registry</a>
+              <a href="issue.html" class="btn btn-primary" style="justify-content:flex-start;">&#10148; Issue Books</a>
+              <a href="return.html" class="btn btn-rose-outline" style="justify-content:flex-start;">&#8617; Return Books</a>
+              <a href="fines.html" class="btn btn-outline" style="justify-content:flex-start;">&#9878; Fines Ledger</a>
+              <a href="reservations.html" class="btn btn-outline" style="justify-content:flex-start;">&#128278; Holds Queue</a>
+              <a href="reports.html" class="btn btn-outline" style="justify-content:flex-start;">&#128202; SQL Reports</a>
+              <a href="profile.html" class="btn btn-outline" style="justify-content:flex-start;">&#128100; Profile &amp; Logs</a>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Active Circulation Report</h2>
+                <p class="page-subtitle" style="margin:0.2rem 0 0;">All currently issued editions and live overdue assessments.</p>
+              </div>
+              <a href="issue.html" class="btn btn-sm btn-primary no-print">Manage Issues</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Loan ID</th>
+                    <th>Book</th>
+                    <th>Member</th>
+                    <th>Issued</th>
+                    <th>Due Date</th>
+                    <th>Status &amp; Accrued Fine</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${activeLoans.length ? activeLoans.map(loan => {
+                    const book = db.books.find(b => b.id === loan.bookId) || {};
+                    const member = db.members.find(m => m.id === loan.memberId) || {};
+                    const fine = App.calculateFineDetails(loan.dueDate, today);
+                    return `
+                      <tr>
+                        <td><strong>${App.escapeHtml(loan.id)}</strong></td>
+                        <td>
+                          <div class="book-cell">
+                            <img class="book-thumb" src="${App.escapeHtml(book.image || 'assets/images/book-rosewood.jpg')}" alt="${App.escapeHtml(book.title)}">
+                            <div>
+                              <strong>${App.escapeHtml(book.title || loan.bookId)}</strong>
+                              <div style="font-size:0.78rem;color:var(--text-muted);">${App.escapeHtml(book.author || '')}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>${App.escapeHtml(member.name || loan.memberId)}<br><span style="font-size:0.76rem;color:var(--text-soft);">${App.escapeHtml(member.id || '')}</span></td>
+                        <td>${App.formatDisplayDate(loan.issueDate)}</td>
+                        <td>${App.formatDisplayDate(loan.dueDate)}</td>
+                        <td>
+                          ${fine.isLate
+                            ? `<span class="badge badge-overdue">Overdue ${fine.daysLate}d (${App.formatCurrency(fine.amount)})</span>`
+                            : `<span class="badge badge-available">On Time</span>`}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No active issued books.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Fines Summary Ledger</h2>
+                <p class="page-subtitle" style="margin:0.2rem 0 0;">Unpaid and settled late-return assessments.</p>
+              </div>
+              <a href="fines.html" class="btn btn-sm btn-outline no-print">Open Fines Desk</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fine ID</th>
+                    <th>Member</th>
+                    <th>Book</th>
+                    <th>Days Late</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${db.fines.length ? db.fines.map(f => {
+                    const member = db.members.find(m => m.id === f.memberId) || {};
+                    const book = db.books.find(b => b.id === f.bookId) || {};
+                    return `
+                      <tr>
+                        <td><strong>${App.escapeHtml(f.id)}</strong></td>
+                        <td>${App.escapeHtml(member.name || f.memberId)}</td>
+                        <td>${App.escapeHtml(book.title || f.bookId)}</td>
+                        <td>${f.daysLate} day(s)</td>
+                        <td><strong>${App.formatCurrency(f.amount)}</strong></td>
+                        <td><span class="badge badge-${f.status}">${App.escapeHtml(f.status.toUpperCase())}</span></td>
+                      </tr>
+                    `;
+                  }).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No fine records recorded.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+
+        document.getElementById('btnPrintReport').addEventListener('click', () => {
+          App.triggerPrintReport('Executive Circulation & Fines Report', 'Librarian Management Summary');
+        });
+
+        document.getElementById('btnResetDemo').addEventListener('click', () => {
+          if (confirm('Restore default Sovereign Books demo catalogue, members, loans, and fines?')) {
+            App.resetDB();
+            App.showToast('Demo data restored cleanly.');
+            renderLibrarianDashboard();
+          }
+        });
+      }
+
+      function renderMemberDashboard() {
+        const db = App.getDB();
+        const today = App.todayYMD();
+        const myLoans = db.loans.filter(l => l.memberId === session.userId);
+        const myActive = myLoans.filter(l => l.status === 'issued');
+        const myReturned = myLoans.filter(l => l.status === 'returned');
+        const myOverdue = myActive.filter(l => App.calculateFineDetails(l.dueDate, today).isLate);
+        const myFines = db.fines.filter(f => f.memberId === session.userId);
+        const myUnpaid = myFines.filter(f => f.status === 'unpaid').reduce((s, f) => s + Number(f.amount || 0), 0);
+
+        const main = document.getElementById('dashboardMain');
+        main.innerHTML = `
+          <div class="page-header">
+            <div>
+              <div class="eyebrow">Member Patron Sanctuary &bull; ${App.escapeHtml(session.subtitle || 'Royal Member')}</div>
+              <h1 class="page-title">Welcome, ${App.escapeHtml(session.name)}</h1>
+              <p class="page-subtitle">Your private circulation overview, borrowed editions, and personal fine statement.</p>
+            </div>
+            <div style="display:flex;gap:0.75rem;flex-wrap:wrap;" class="no-print">
+              <a href="issue.html" class="btn btn-primary">Borrow a Book</a>
+              <button type="button" class="btn btn-gold" id="btnPrintMember">&#128424; Print My Statement</button>
+            </div>
+          </div>
+
+          <section class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">My Active Loans</div>
+              <div class="stat-value">${myActive.length}</div>
+              <div class="stat-note">Books currently checked out to you</div>
+            </div>
+            <div class="stat-card rose">
+              <div class="stat-label">Overdue Items</div>
+              <div class="stat-value">${myOverdue.length}</div>
+              <div class="stat-note">Accrues ${App.formatCurrency(App.DAILY_FINE_RATE)}/day until returned</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Books Returned</div>
+              <div class="stat-value">${myReturned.length}</div>
+              <div class="stat-note">Completed historical loans</div>
+            </div>
+            <div class="stat-card rose">
+              <div class="stat-label">My Unpaid Fines</div>
+              <div class="stat-value">${App.formatCurrency(myUnpaid)}</div>
+              <div class="stat-note">${myFines.filter(f => f.status === 'unpaid').length} unpaid balance(s)</div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">My Currently Borrowed Editions</h2>
+                <p class="page-subtitle" style="margin:0.2rem 0 0;">Return books promptly to prevent daily late fees.</p>
+              </div>
+              <a href="return.html" class="btn btn-sm btn-rose-outline no-print">Go to Return Desk</a>
+            </div>
+
+            ${myActive.length ? `
+              <div class="return-cards-grid">
+                ${myActive.map(loan => {
+                  const book = db.books.find(b => b.id === loan.bookId) || {};
+                  const fine = App.calculateFineDetails(loan.dueDate, today);
+                  return `
+                    <div class="return-loan-card">
+                      <img src="${App.escapeHtml(book.image || 'assets/images/book-rosewood.jpg')}" alt="${App.escapeHtml(book.title)}">
+                      <div style="flex:1;">
+                        <div style="font-size:0.75rem;color:var(--text-soft);">${App.escapeHtml(loan.id)} &bull; Due ${App.formatDisplayDate(loan.dueDate)}</div>
+                        <h3 style="font-family:var(--font-serif);font-size:1.1rem;margin:0.2rem 0;">${App.escapeHtml(book.title || loan.bookId)}</h3>
+                        <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 0.65rem;">${App.escapeHtml(book.author || '')}</p>
+                        ${fine.isLate
+                          ? `<span class="badge badge-overdue">Overdue ${fine.daysLate}d &bull; Est. Fine ${App.formatCurrency(fine.amount)}</span>`
+                          : `<span class="badge badge-available">On Time</span>`}
+                        <div style="margin-top:0.75rem;" class="no-print">
+                          <a href="return.html?loanId=${encodeURIComponent(loan.id)}" class="btn btn-sm btn-primary">Return This Book</a>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `
+              <div style="text-align:center;padding:2rem;color:var(--text-muted);">
+                You have no active borrowed books right now. <a href="books.html" style="color:var(--royal-navy);font-weight:600;">Explore the Royal Collection &rarr;</a>
+              </div>
+            `}
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">My Fine History</h2>
+              <a href="fines.html" class="btn btn-sm btn-outline no-print">Manage My Fines</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fine ID</th>
+                    <th>Book</th>
+                    <th>Days Late</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${myFines.length ? myFines.map(f => {
+                    const book = db.books.find(b => b.id === f.bookId) || {};
+                    return `
+                      <tr>
+                        <td><strong>${App.escapeHtml(f.id)}</strong></td>
+                        <td>${App.escapeHtml(book.title || f.bookId)}</td>
+                        <td>${f.daysLate} day(s)</td>
+                        <td><strong>${App.formatCurrency(f.amount)}</strong></td>
+                        <td><span class="badge badge-${f.status}">${App.escapeHtml(f.status.toUpperCase())}</span></td>
+                      </tr>
+                    `;
+                  }).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No fines on your account.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+
+        document.getElementById('btnPrintMember').addEventListener('click', () => {
+          App.triggerPrintReport('Member Circulation Statement', `Patron Account: ${session.name} (${session.userId})`);
+        });
+      }
+
+      if (session.role === 'librarian') {
+        renderLibrarianDashboard();
+      } else {
+        renderMemberDashboard();
+      }
+    })();
+  </script>
+</body>
+</html>

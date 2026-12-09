@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sovereign Books — Royal Pavilion Reading Room &amp; Civic Collection</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <!-- Hero Section -->
+  <section class="hero-section">
+    <div class="hero-grid fade-in-up">
+      <div>
+        <div class="eyebrow">Royal Pavilion Reading Room &amp; Civic Collection</div>
+        <h1 class="hero-title">
+          A distinguished library for timeless reading and effortless circulation
+        </h1>
+        <p class="hero-desc">
+          Explore our clothbound catalogue in real time, verify shelf availability before your visit,
+          and sign in as a Librarian or Member to manage loans, due dates, returns, and fine balances.
+        </p>
+        <div class="hero-cta">
+          <a href="login.html" class="btn btn-primary" id="heroPrimaryBtn">Member &amp; Staff Sign In &rarr;</a>
+          <a href="#collection" class="btn btn-rose-outline">Explore Book Gallery</a>
+        </div>
+      </div>
+      <div class="hero-frame">
+        <img src="assets/images/hero-reading-room.jpg" alt="Sovereign Books Sunlit Royal Reading Room">
+      </div>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- The Royal Collection Showcase -->
+    <section id="collection" style="padding-top:1rem;">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem;">
+        <div>
+          <h2 class="page-title" style="font-size:2rem;">The Royal Collection</h2>
+          <p class="page-subtitle">Browse photographed clothbound editions by title, author, ISBN, or subject.</p>
+        </div>
+        <a href="login.html" style="font-weight:600;color:var(--royal-navy);font-size:0.94rem;">Sign in to borrow &rarr;</a>
+      </div>
+
+      <div class="filter-bar">
+        <div class="search-input-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <input type="text" id="publicSearch" class="input" placeholder="Search by title, author, ISBN, or category...">
+        </div>
+        <div style="min-width:220px;">
+          <select id="publicCategory" class="select" aria-label="Filter by category">
+            <option value="">All Categories</option>
+          </select>
+        </div>
+        <span id="publicCountBadge" class="badge badge-available" style="padding:0.42rem 0.85rem;">24 editions</span>
+      </div>
+
+      <div id="publicPillBar" class="cat-pill-bar"></div>
+
+      <div id="publicBookGrid" class="book-grid"></div>
+    </section>
+
+    <!-- Services, Policies, Hours -->
+    <section id="services" style="margin-top:4rem;">
+      <div class="info-grid">
+        <article class="info-card">
+          <div class="eyebrow">Services</div>
+          <h3>Curated Lending &amp; Reading Halls</h3>
+          <p style="color:var(--text-muted);font-size:0.93rem;margin:0;">
+            Enjoy quiet sunlit reading tables, dedicated staff circulation assistance, and instant digital loan tracking
+            through separate Librarian and Member portals.
+          </p>
+        </article>
+
+        <article class="info-card" id="policies">
+          <div class="eyebrow">Policies</div>
+          <h3>Circulation &amp; Late Return Fines</h3>
+          <p style="color:var(--text-muted);font-size:0.93rem;margin:0;">
+            Standard lending period is <strong>14 days</strong>. Late returns automatically accrue a
+            <strong>$2.00 per day</strong> preservation fine upon check-in, reflected immediately in member fine ledgers.
+          </p>
+        </article>
+
+        <article class="info-card" id="hours">
+          <div class="eyebrow">Hours</div>
+          <h3>Pavilion Opening Schedule</h3>
+          <p style="color:var(--text-muted);font-size:0.93rem;margin:0;">
+            Monday &ndash; Friday: <strong>8:30 AM &ndash; 8:00 PM</strong><br>
+            Saturday: <strong>9:30 AM &ndash; 6:00 PM</strong><br>
+            Sunday: <strong>11:00 AM &ndash; 5:00 PM</strong>
+          </p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      App.renderHeader('home', { publicMode: true });
+      App.renderFooter();
+
+      const session = App.getSession();
+      if (session) {
+        const heroBtn = document.getElementById('heroPrimaryBtn');
+        heroBtn.href = 'dashboard.html';
+        heroBtn.textContent = `Continue as ${session.name} →`;
+      }
+
+      const db = App.getDB();
+      const catSelect = document.getElementById('publicCategory');
+      const pillBar = document.getElementById('publicPillBar');
+      const categories = [...new Set(db.books.map(b => b.category))].sort();
+      categories.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat;
+        opt.textContent = cat;
+        catSelect.appendChild(opt);
+      });
+
+      function renderPills() {
+        const activeCat = catSelect.value;
+        pillBar.innerHTML = [
+          `<button type="button" class="cat-pill ${activeCat === '' ? 'active' : ''}" data-cat="">All (${db.books.length})</button>`,
+          ...categories.map(c => {
+            const count = db.books.filter(b => b.category === c).length;
+            return `<button type="button" class="cat-pill ${activeCat === c ? 'active' : ''}" data-cat="${App.escapeHtml(c)}">${App.escapeHtml(c)} (${count})</button>`;
+          })
+        ].join('');
+        pillBar.querySelectorAll('.cat-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            catSelect.value = btn.dataset.cat;
+            renderPills();
+            renderCollection();
+          });
+        });
+      }
+
+      function renderCollection() {
+        const latestDb = App.getDB();
+        const q = document.getElementById('publicSearch').value.trim().toLowerCase();
+        const cat = catSelect.value;
+
+        const filtered = latestDb.books.filter(book => {
+          const matchesCat = !cat || book.category === cat;
+          const haystack = `${book.title} ${book.author} ${book.isbn} ${book.category} ${book.shelf}`.toLowerCase();
+          return matchesCat && (!q || haystack.includes(q));
+        });
+
+        document.getElementById('publicCountBadge').textContent = `${filtered.length} of ${latestDb.books.length} editions`;
+
+        const grid = document.getElementById('publicBookGrid');
+        if (!filtered.length) {
+          grid.innerHTML = `
+            <div class="panel" style="grid-column:1/-1;text-align:center;padding:2.5rem;">
+              <h3 style="font-family:var(--font-serif);margin:0 0 0.4rem;">No Matching Editions</h3>
+              <p style="color:var(--text-muted);margin:0;">Try clearing your search or selecting another subject category.</p>
+            </div>
+          `;
+          return;
+        }
+
+        grid.innerHTML = filtered.map((book, idx) => {
+          const isAvail = book.availableCopies > 0;
+          return `
+            <article class="book-card" style="animation-delay:${Math.min(idx * 25, 300)}ms;">
+              <a href="book-detail.html?id=${encodeURIComponent(book.id)}" class="book-cover-wrap">
+                <img src="${App.escapeHtml(book.image)}" alt="${App.escapeHtml(book.title)}" loading="lazy">
+              </a>
+              <div class="book-card-body">
+                <div class="book-meta">${App.escapeHtml(book.category)} &bull; ${App.escapeHtml(book.year)}</div>
+                <h3 class="book-title"><a href="book-detail.html?id=${encodeURIComponent(book.id)}">${App.escapeHtml(book.title)}</a></h3>
+                <p class="book-author">${App.escapeHtml(book.author)}</p>
+                <div class="book-footer">
+                  <div class="book-avail-row">
+                    <span class="badge ${isAvail ? 'badge-available' : 'badge-out'}">
+                      ${isAvail ? '&#9711; Available' : '&#9679; Checked Out'}
+                    </span>
+                    <strong style="font-size:0.86rem;">${book.availableCopies} / ${book.totalCopies}</strong>
+                  </div>
+                  <div class="book-shelf-isbn">
+                    Shelf ${App.escapeHtml(book.shelf)} &bull; ISBN ${App.escapeHtml(book.isbn)}
+                  </div>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('publicSearch').addEventListener('input', renderCollection);
+      catSelect.addEventListener('change', () => {
+        renderPills();
+        renderCollection();
+      });
+      renderPills();
+      renderCollection();
+    })();
+  </script>
+</body>
+</html>

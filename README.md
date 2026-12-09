@@ -1,2 +1,5 @@
-# codefaiz-munazza-library-management-system-4
-Library Management System by Munazza khan
+# Library Management System
+
+Built by **Munazza khan** with CodeFaiz Studio.
+
+Live website: https://smartestdeveloper.tech/munazza/library-management-system-4/

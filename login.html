@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <div class="login-shell">
+    <!-- Left Royal Visual Panel -->
+    <aside class="login-visual">
+      <img src="assets/images/hero-reading-room.jpg" alt="Sovereign Books Reading Hall">
+      <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(15,23,42,0.25) 0%, rgba(15,23,42,0.88) 100%);"></div>
+      <div class="login-visual-content fade-in-up">
+        <div class="eyebrow" style="color:var(--royal-gold-soft);">Dual-Role Portal Access</div>
+        <h2 style="font-family:var(--font-serif);font-size:2.3rem;line-height:1.15;margin:0 0 0.85rem;">
+          Tailored sanctuaries for Librarians and Patrons
+        </h2>
+        <p style="color:#E2E8F0;font-size:0.96rem;margin:0 0 1.4rem;">
+          Librarians govern the full Royal Collection, member registry, circulation desk, and reports.
+          Members enter a private portal showing only their personal loans, returns, and fine balances.
+        </p>
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+          <img src="assets/images/book-rosewood.jpg" alt="Rosewood Edition" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+          <img src="assets/images/book-astronomy.jpg" alt="Astronomy Edition" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+          <img src="assets/images/book-algorithms.jpg" alt="Algorithms Edition" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+          <img src="assets/images/book-fern.jpg" alt="Whispering Fern Edition" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Sign-In Form -->
+    <main class="login-form-area">
+      <div class="login-card fade-in-up">
+        <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1.25rem;">
+          <img src="assets/images/logo-sovereign.svg" alt="Sovereign Books" style="width:42px;height:42px;border-radius:10px;">
+          <div>
+            <h1 style="font-family:var(--font-serif);font-size:1.6rem;margin:0;color:var(--royal-ink);">Portal Sign In</h1>
+            <p style="margin:0;font-size:0.84rem;color:var(--text-muted);">Select your role to enter your dedicated screens</p>
+          </div>
+        </div>
+
+        <div class="role-tabs" role="tablist">
+          <button type="button" class="role-tab active" data-role="librarian" id="tabLibrarian">
+            &#9813; Librarian
+          </button>
+          <button type="button" class="role-tab" data-role="member" id="tabMember">
+            Member Patron
+          </button>
+        </div>
+
+        <form id="loginForm">
+          <div class="form-group">
+            <label class="form-label" for="loginEmail">Email Address</label>
+            <input type="email" id="loginEmail" class="input" required placeholder="librarian@sovereignbooks.org">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" class="input" required placeholder="Enter password">
+          </div>
+
+          <div id="loginError" style="display:none;background:var(--danger-bg);color:var(--danger-text);border:1px solid var(--danger-border);padding:0.65rem 0.85rem;border-radius:10px;font-size:0.85rem;margin-bottom:1rem;"></div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:0.82rem;">
+            Sign In to Sovereign Books
+          </button>
+        </form>
+
+        <div style="margin-top:0.9rem;text-align:center;font-size:0.86rem;color:var(--text-muted);">
+          New patron? <a href="register.html" style="color:var(--royal-navy);font-weight:600;">Create Member Account &rarr;</a>
+        </div>
+
+        <!-- Quick Demo Access Helper -->
+        <div style="margin-top:1.5rem;padding-top:1.2rem;border-top:1px solid var(--border-light);">
+          <div style="font-size:0.76rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.65rem;">
+            Quick Demo Credentials (<span id="demoRoleLabel">Librarian</span>)
+          </div>
+          <div id="demoCredentialsBox" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      App.renderHeader('login');
+
+      let activeRole = 'librarian';
+      const tabLib = document.getElementById('tabLibrarian');
+      const tabMem = document.getElementById('tabMember');
+      const emailInput = document.getElementById('loginEmail');
+      const passInput = document.getElementById('loginPassword');
+      const errBox = document.getElementById('loginError');
+      const demoBox = document.getElementById('demoCredentialsBox');
+      const demoRoleLabel = document.getElementById('demoRoleLabel');
+
+      function renderDemoButtons() {
+        const db = App.getDB();
+        if (activeRole === 'librarian') {
+          demoRoleLabel.textContent = 'Librarian';
+          const lib = db.librarians[0];
+          demoBox.innerHTML = `
+            <button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;" data-email="${App.escapeHtml(lib.email)}" data-pass="${App.escapeHtml(lib.password)}">
+              <span><strong>${App.escapeHtml(lib.name)}</strong> (${App.escapeHtml(lib.email)})</span>
+              <span style="color:var(--royal-navy);">Fill &rarr;</span>
+            </button>
+          `;
+          emailInput.placeholder = lib.email;
+        } else {
+          demoRoleLabel.textContent = 'Member Patrons';
+          demoBox.innerHTML = db.members.slice(0, 3).map(m => `
+            <button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;" data-email="${App.escapeHtml(m.email)}" data-pass="${App.escapeHtml(m.password)}">
+              <span><strong>${App.escapeHtml(m.name)}</strong> (${App.escapeHtml(m.tier)})</span>
+              <span style="color:var(--royal-rose);">Fill &rarr;</span>
+            </button>
+          `).join('');
+          emailInput.placeholder = 'eleanor.hart@member.org';
+        }
+
+        demoBox.querySelectorAll('button').forEach(btn => {
+          btn.addEventListener('click', () => {
+            emailInput.value = btn.dataset.email;
+            passInput.value = btn.dataset.pass;
+            errBox.style.display = 'none';
+          });
+        });
+      }
+
+      function switchRole(role) {
+        activeRole = role;
+        tabLib.classList.toggle('active', role === 'librarian');
+        tabMem.classList.toggle('active', role === 'member');
+        emailInput.value = '';
+        passInput.value = '';
+        errBox.style.display = 'none';
+        renderDemoButtons();
+      }
+
+      tabLib.addEventListener('click', () => switchRole('librarian'));
+      tabMem.addEventListener('click', () => switchRole('member'));
+
+      document.getElementById('loginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const res = App.login(activeRole, emailInput.value, passInput.value);
+        if (!res.ok) {
+          errBox.textContent = res.error;
+          errBox.style.display = 'block';
+          return;
+        }
+        window.location.href = 'dashboard.html';
+      });
+
+      renderDemoButtons();
+    })();
+  </script>
+</body>
+</html>

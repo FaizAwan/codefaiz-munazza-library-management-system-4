@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Edition Details — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up" id="bookDetailMain"></main>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.getSession();
+      App.renderHeader('books', session ? {} : { publicMode: true });
+      App.renderFooter();
+
+      const params = new URLSearchParams(window.location.search);
+      const bookId = params.get('id') || '';
+
+      function render() {
+        const db = App.getDB();
+        const book = db.books.find(b => b.id === bookId) || db.books[0];
+        const main = document.getElementById('bookDetailMain');
+
+        if (!book) {
+          main.innerHTML = `<div class="panel"><h2>Edition not found</h2><a href="books.html" class="btn btn-primary">Back to Catalogue</a></div>`;
+          return;
+        }
+
+        const isAvail = book.availableCopies > 0;
+        const bookLoans = db.loans.filter(l => l.bookId === book.id);
+        const bookHolds = (db.reservations || []).filter(r => r.bookId === book.id && (r.status === 'pending' || r.status === 'ready'));
+        const related = db.books.filter(b => b.category === book.category && b.id !== book.id).slice(0, 4);
+
+        const primaryAction = session
+          ? (isAvail
+              ? `<a href="issue.html?bookId=${encodeURIComponent(book.id)}" class="btn btn-primary">${session.role === 'librarian' ? 'Issue This Edition' : 'Borrow This Edition'} &rarr;</a>`
+              : `<button type="button" class="btn btn-outline" disabled>All Copies Checked Out</button>`)
+          : `<a href="login.html" class="btn btn-primary">Sign In to Borrow &rarr;</a>`;
+
+        const holdAction = session && session.role === 'member'
+          ? `<button type="button" class="btn btn-rose-outline" id="btnPlaceHold">Place Reading Room Hold</button>`
+          : (session && session.role === 'librarian'
+              ? `<a href="reservations.html?bookId=${encodeURIComponent(book.id)}" class="btn btn-rose-outline">Manage Holds (${bookHolds.length})</a>`
+              : `<a href="register.html" class="btn btn-rose-outline">Join as Patron</a>`);
+
+        main.innerHTML = `
+          <div style="margin-bottom:1.25rem;">
+            <a href="${session ? 'books.html' : 'index.html#collection'}" class="btn btn-outline btn-sm">&larr; Back to ${session ? 'Catalogue' : 'Royal Collection'}</a>
+          </div>
+
+          <section class="panel" style="padding:2rem;">
+            <div style="display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:2rem;align-items:start;">
+              <div style="border-radius:16px;overflow:hidden;border:1px solid var(--border-gold);box-shadow:var(--shadow-md);background:var(--bg-slate);">
+                <img src="${App.escapeHtml(book.image)}" alt="${App.escapeHtml(book.title)}" style="width:100%;aspect-ratio:4/5;object-fit:cover;">
+              </div>
+
+              <div>
+                <div class="eyebrow">${App.escapeHtml(book.category)} &bull; ${App.escapeHtml(book.id)}</div>
+                <h1 class="page-title" style="margin-bottom:0.35rem;">${App.escapeHtml(book.title)}</h1>
+                <p style="font-size:1.05rem;color:var(--text-muted);margin:0 0 1rem;">by <strong>${App.escapeHtml(book.author)}</strong></p>
+
+                <div style="display:flex;gap:0.65rem;flex-wrap:wrap;margin-bottom:1.25rem;">
+                  <span class="badge ${isAvail ? 'badge-available' : 'badge-out'}" style="padding:0.42rem 0.9rem;">
+                    ${isAvail ? `Available (${book.availableCopies} of ${book.totalCopies} copies)` : 'Checked Out (0 available)'}
+                  </span>
+                  <span class="badge badge-paid" style="padding:0.42rem 0.9rem;">Shelf ${App.escapeHtml(book.shelf)}</span>
+                  <span class="badge" style="background:var(--bg-slate);color:var(--text-main);padding:0.42rem 0.9rem;">Published ${App.escapeHtml(book.year)}</span>
+                </div>
+
+                <p style="color:var(--text-main);font-size:0.98rem;line-height:1.7;margin:0 0 1.4rem;">
+                  ${App.escapeHtml(book.description || 'Preserved clothbound volume in the Sovereign Books Royal Pavilion collection.')}
+                </p>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.9rem;background:var(--bg-slate);padding:1rem;border-radius:12px;margin-bottom:1.5rem;">
+                  <div>
+                    <div style="font-size:0.72rem;text-transform:uppercase;color:var(--text-soft);font-weight:700;">ISBN</div>
+                    <div style="font-weight:600;">${App.escapeHtml(book.isbn)}</div>
+                  </div>
+                  <div>
+                    <div style="font-size:0.72rem;text-transform:uppercase;color:var(--text-soft);font-weight:700;">Shelf Location</div>
+                    <div style="font-weight:600;">${App.escapeHtml(book.shelf)}</div>
+                  </div>
+                  <div>
+                    <div style="font-size:0.72rem;text-transform:uppercase;color:var(--text-soft);font-weight:700;">Active Holds</div>
+                    <div style="font-weight:600;">${bookHolds.length} queued</div>
+                  </div>
+                  <div>
+                    <div style="font-size:0.72rem;text-transform:uppercase;color:var(--text-soft);font-weight:700;">Total Loans</div>
+                    <div style="font-weight:600;">${bookLoans.length} recorded</div>
+                  </div>
+                </div>
+
+                <div style="display:flex;gap:0.85rem;flex-wrap:wrap;" class="no-print">
+                  ${primaryAction}
+                  ${holdAction}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          ${session && session.role === 'librarian' ? `
+            <section class="panel" style="margin-top:1.5rem;">
+              <div class="panel-header">
+                <h2 class="panel-title">Edition Circulation Ledger</h2>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Loan ID</th>
+                      <th>Patron</th>
+                      <th>Issued</th>
+                      <th>Due Date</th>
+                      <th>Returned</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${bookLoans.length ? bookLoans.map(l => {
+                      const mem = db.members.find(m => m.id === l.memberId) || {};
+                      return `
+                        <tr>
+                          <td><strong>${App.escapeHtml(l.id)}</strong></td>
+                          <td>${App.escapeHtml(mem.name || l.memberId)}</td>
+                          <td>${App.formatDisplayDate(l.issueDate)}</td>
+                          <td>${App.formatDisplayDate(l.dueDate)}</td>
+                          <td>${l.returnDate ? App.formatDisplayDate(l.returnDate) : '—'}</td>
+                          <td><span class="badge ${l.status === 'issued' ? 'badge-available' : 'badge-paid'}">${App.escapeHtml(l.status.toUpperCase())}</span></td>
+                        </tr>
+                      `;
+                    }).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No circulation history recorded for this edition yet.</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ` : ''}
+
+          ${related.length ? `
+            <section style="margin-top:2rem;">
+              <h2 class="panel-title" style="margin-bottom:1rem;">More in ${App.escapeHtml(book.category)}</h2>
+              <div class="book-grid">
+                ${related.map(r => `
+                  <article class="book-card">
+                    <a href="book-detail.html?id=${encodeURIComponent(r.id)}" class="book-cover-wrap">
+                      <img src="${App.escapeHtml(r.image)}" alt="${App.escapeHtml(r.title)}">
+                    </a>
+                    <div class="book-card-body">
+                      <div class="book-meta">${App.escapeHtml(r.category)} &bull; ${App.escapeHtml(r.year)}</div>
+                      <h3 class="book-title"><a href="book-detail.html?id=${encodeURIComponent(r.id)}">${App.escapeHtml(r.title)}</a></h3>
+                      <p class="book-author">${App.escapeHtml(r.author)}</p>
+                      <div class="book-footer">
+                        <a href="book-detail.html?id=${encodeURIComponent(r.id)}" class="btn btn-sm btn-outline" style="width:100%;">Inspect Edition &rarr;</a>
+                      </div>
+                    </div>
+                  </article>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+        `;
+
+        const holdBtn = document.getElementById('btnPlaceHold');
+        if (holdBtn) {
+          holdBtn.addEventListener('click', () => {
+            const res = App.createReservation({
+              bookId: book.id,
+              memberId: session.userId,
+              notes: `Hold placed from edition page (${book.title})`
+            });
+            if (!res.ok) {
+              App.showToast(res.error || 'Could not place hold.', 'error');
+              return;
+            }
+            App.showToast(`Hold ${res.reservation.id} placed on "${book.title}".`);
+            render();
+          });
+        }
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

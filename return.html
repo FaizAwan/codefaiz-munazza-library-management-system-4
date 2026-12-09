@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Return Books — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up">
+    <div class="page-header">
+      <div>
+        <div class="eyebrow" id="returnEyebrow">Check-In &amp; Late Fine Assessment</div>
+        <h1 class="page-title" id="returnTitle">Return Books</h1>
+        <p class="page-subtitle" id="returnSubtitle">Select a borrowed book below to inspect its cover, calculate any overdue fine, and check it back in.</p>
+      </div>
+      <div class="no-print">
+        <button type="button" class="btn btn-gold" id="btnPrintReturns">&#128424; Print Returns Report</button>
+      </div>
+    </div>
+
+    <!-- Active Loans Visual Cards + Return Form -->
+    <section class="split-grid no-print" style="margin-bottom:2rem;">
+      <!-- Left: Visual Active Loans with Book Photos -->
+      <div class="panel">
+        <div class="panel-header" style="margin-bottom:0.9rem;">
+          <div>
+            <h2 class="panel-title">Borrowed Editions Awaiting Return</h2>
+            <p style="margin:0.15rem 0 0;font-size:0.84rem;color:var(--text-muted);">Click any photographed book card to process its return.</p>
+          </div>
+        </div>
+        <div class="search-input-wrap" style="margin-bottom:1rem;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <input type="text" id="activeReturnSearch" class="input" placeholder="Search borrowed books by title, loan ID, or member...">
+        </div>
+        <div id="activeReturnCards" style="display:flex;flex-direction:column;gap:0.9rem;"></div>
+      </div>
+
+      <!-- Right: Selected Return Preview & Automatic Fine Calculation -->
+      <div class="panel">
+        <h2 class="panel-title" style="margin-bottom:1rem;">Return &amp; Late Fine Calculator</h2>
+
+        <div id="returnBookPreview" class="selected-book-preview"></div>
+
+        <form id="returnForm">
+          <input type="hidden" id="returnLoanId">
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="returnDateInput">Actual Return Date</label>
+              <input type="date" id="returnDateInput" class="input" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Scheduled Due Date</label>
+              <input type="text" id="returnDueDisplay" class="input" disabled value="—">
+            </div>
+          </div>
+
+          <div id="fineBreakdownBox" class="fine-breakdown-box ontime"></div>
+
+          <div class="form-group">
+            <label class="form-label" for="returnNotesInput">Return Condition Notes</label>
+            <input type="text" id="returnNotesInput" class="input" placeholder="e.g. Returned in pristine clothbound condition">
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="btnConfirmReturn" style="width:100%;padding:0.82rem;">
+            Confirm Book Return
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Returned History Table with Search, Edit & Delete -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title" id="returnHistoryTitle">Completed Returns History</h2>
+          <p style="margin:0.15rem 0 0;font-size:0.84rem;color:var(--text-muted);">Search returned books and verify assessed late-return fines.</p>
+        </div>
+      </div>
+
+      <div class="filter-bar no-print" style="margin-bottom:1.1rem;">
+        <div class="search-input-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <input type="text" id="historySearch" class="input" placeholder="Search return history by loan ID, book title, or member...">
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Loan ID</th>
+              <th>Book Edition</th>
+              <th>Member</th>
+              <th>Due Date</th>
+              <th>Returned On</th>
+              <th>Late Fine Added</th>
+              <th class="no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="returnedHistoryBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Edit Returned Record Modal (Librarian) -->
+  <div class="modal-backdrop" id="editReturnModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">Edit Return Record</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="closeEditReturn">&times;</button>
+      </div>
+      <form id="editReturnForm">
+        <input type="hidden" id="editReturnLoanId">
+        <div class="form-group">
+          <label class="form-label" for="editReturnNotes">Return Condition Notes</label>
+          <input type="text" id="editReturnNotes" class="input" required>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+          <button type="button" class="btn btn-outline" id="cancelEditReturn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Notes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.requireAuth(['librarian', 'member']);
+      if (!session) return;
+
+      const isLibrarian = session.role === 'librarian';
+      App.renderHeader('return');
+      App.renderFooter();
+
+      if (!isLibrarian) {
+        document.getElementById('returnEyebrow').textContent = 'Member Return Desk';
+        document.getElementById('returnTitle').textContent = 'My Returns';
+        document.getElementById('returnSubtitle').textContent = 'View your borrowed book covers, check any overdue fee, and submit a return.';
+        document.getElementById('returnHistoryTitle').textContent = 'My Returned Books History';
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      let selectedLoanId = params.get('loanId') || '';
+
+      const returnDateInput = document.getElementById('returnDateInput');
+      returnDateInput.value = App.todayYMD();
+
+      function getScopedLoans(status) {
+        const db = App.getDB();
+        let list = db.loans.filter(l => l.status === status);
+        if (!isLibrarian) {
+          list = list.filter(l => l.memberId === session.userId);
+        }
+        return list;
+      }
+
+      function renderActiveReturnCards() {
+        const db = App.getDB();
+        const q = document.getElementById('activeReturnSearch').value.trim().toLowerCase();
+        const today = App.todayYMD();
+
+        let active = getScopedLoans('issued');
+        if (!selectedLoanId || !active.some(l => l.id === selectedLoanId)) {
+          selectedLoanId = active.length ? active[0].id : '';
+        }
+
+        const filtered = active.filter(l => {
+          if (!q) return true;
+          const book = db.books.find(b => b.id === l.bookId) || {};
+          const member = db.members.find(m => m.id === l.memberId) || {};
+          return `${l.id} ${book.title} ${book.author} ${member.name}`.toLowerCase().includes(q);
+        });
+
+        const container = document.getElementById('activeReturnCards');
+        if (!filtered.length) {
+          container.innerHTML = `
+            <div style="text-align:center;padding:2rem;color:var(--text-muted);background:var(--bg-slate);border-radius:14px;">
+              No active borrowed books awaiting return.
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = filtered.map(l => {
+          const book = db.books.find(b => b.id === l.bookId) || {};
+          const member = db.members.find(m => m.id === l.memberId) || {};
+          const fine = App.calculateFineDetails(l.dueDate, today);
+          const isSel = l.id === selectedLoanId;
+
+          return `
+            <div class="return-loan-card ${isSel ? 'selected' : ''}" data-loan-id="${App.escapeHtml(l.id)}">
+              <img src="${App.escapeHtml(book.image || 'assets/images/book-rosewood.jpg')}" alt="${App.escapeHtml(book.title)}">
+              <div style="flex:1;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                  <strong style="font-size:0.78rem;color:var(--royal-navy);">${App.escapeHtml(l.id)}</strong>
+                  ${fine.isLate
+                    ? `<span class="badge badge-overdue">Overdue ${fine.daysLate}d &bull; ${App.formatCurrency(fine.amount)}</span>`
+                    : `<span class="badge badge-available">On Time</span>`}
+                </div>
+                <h3 style="font-family:var(--font-serif);font-size:1.08rem;margin:0.2rem 0;color:var(--royal-ink);">
+                  ${App.escapeHtml(book.title || l.bookId)}
+                </h3>
+                <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0.35rem;">
+                  Patron: <strong>${App.escapeHtml(member.name || l.memberId)}</strong>
+                </div>
+                <div style="font-size:0.78rem;color:var(--text-soft);">
+                  Issued ${App.formatDisplayDate(l.issueDate)} &bull; Due ${App.formatDisplayDate(l.dueDate)}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        container.querySelectorAll('.return-loan-card').forEach(card => {
+          card.addEventListener('click', () => {
+            selectedLoanId = card.dataset.loanId;
+            renderActiveReturnCards();
+            renderReturnPreview();
+          });
+        });
+      }
+
+      function renderReturnPreview() {
+        const db = App.getDB();
+        const loan = getScopedLoans('issued').find(l => l.id === selectedLoanId);
+        const preview = document.getElementById('returnBookPreview');
+        const hiddenLoanId = document.getElementById('returnLoanId');
+        const dueDisplay = document.getElementById('returnDueDisplay');
+        const fineBox = document.getElementById('fineBreakdownBox');
+        const submitBtn = document.getElementById('btnConfirmReturn');
+
+        if (!loan) {
+          hiddenLoanId.value = '';
+          dueDisplay.value = '—';
+          submitBtn.disabled = true;
+          preview.innerHTML = `<div style="color:var(--text-muted);padding:0.5rem;">All borrowed books have been returned.</div>`;
+          fineBox.className = 'fine-breakdown-box ontime';
+          fineBox.innerHTML = `<strong>No active loan selected.</strong>`;
+          return;
+        }
+
+        const book = db.books.find(b => b.id === loan.bookId) || {};
+        const member = db.members.find(m => m.id === loan.memberId) || {};
+        hiddenLoanId.value = loan.id;
+        dueDisplay.value = App.formatDisplayDate(loan.dueDate);
+        submitBtn.disabled = false;
+
+        preview.innerHTML = `
+          <img src="${App.escapeHtml(book.image || 'assets/images/book-rosewood.jpg')}" alt="${App.escapeHtml(book.title)}">
+          <div style="flex:1;">
+            <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--royal-rose);">
+              Loan ${App.escapeHtml(loan.id)} &bull; Shelf ${App.escapeHtml(book.shelf || 'N/A')}
+            </div>
+            <h3 style="font-family:var(--font-serif);font-size:1.18rem;margin:0.18rem 0;color:var(--royal-ink);">${App.escapeHtml(book.title || loan.bookId)}</h3>
+            <div style="font-size:0.85rem;color:var(--text-muted);">Patron: <strong>${App.escapeHtml(member.name || loan.memberId)}</strong></div>
+            <div style="font-size:0.8rem;color:var(--text-soft);margin-top:0.2rem;">Issued: ${App.formatDisplayDate(loan.issueDate)}</div>
+          </div>
+        `;
+
+        const retDate = returnDateInput.value || App.todayYMD();
+        const fine = App.calculateFineDetails(loan.dueDate, retDate);
+
+        if (fine.isLate) {
+          fineBox.className = 'fine-breakdown-box';
+          fineBox.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+              <strong style="color:var(--royal-rose);">Late Return Fine Detected</strong>
+              <strong style="font-size:1.2rem;color:var(--danger-text);">${App.formatCurrency(fine.amount)}</strong>
+            </div>
+            <div style="font-size:0.85rem;color:var(--text-main);">
+              <strong>${fine.daysLate} day${fine.daysLate === 1 ? '' : 's'}</strong> overdue &times; ${App.formatCurrency(fine.dailyRate)}/day.
+              Confirming this return automatically adds <strong>${App.formatCurrency(fine.amount)}</strong> to the Fines Ledger.
+            </div>
+          `;
+        } else {
+          fineBox.className = 'fine-breakdown-box ontime';
+          fineBox.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:var(--success-text);">Returned On Time — No Late Fee</strong>
+              <strong style="font-size:1.1rem;color:var(--success-text);">$0.00</strong>
+            </div>
+          `;
+        }
+      }
+
+      function renderReturnedHistory() {
+        const db = App.getDB();
+        const q = document.getElementById('historySearch').value.trim().toLowerCase();
+        let history = getScopedLoans('returned');
+
+        history = history.filter(l => {
+          if (!q) return true;
+          const book = db.books.find(b => b.id === l.bookId) || {};
+          const member = db.members.find(m => m.id === l.memberId) || {};
+          return `${l.id} ${book.title} ${member.name}`.toLowerCase().includes(q);
+        });
+
+        const tbody = document.getElementById('returnedHistoryBody');
+        if (!history.length) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem;">No returned books recorded yet.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = history.map(l => {
+          const book = db.books.find(b => b.id === l.bookId) || {};
+          const member = db.members.find(m => m.id === l.memberId) || {};
+          return `
+            <tr>
+              <td><strong>${App.escapeHtml(l.id)}</strong></td>
+              <td>
+                <div class="book-cell">
+                  <img class="book-thumb" src="${App.escapeHtml(book.image || 'assets/images/book-rosewood.jpg')}" alt="${App.escapeHtml(book.title)}">
+                  <div>
+                    <strong>${App.escapeHtml(book.title || l.bookId)}</strong>
+                    <div style="font-size:0.78rem;color:var(--text-muted);">${App.escapeHtml(l.notes || '')}</div>
+                  </div>
+                </div>
+              </td>
+              <td>${App.escapeHtml(member.name || l.memberId)}</td>
+              <td>${App.formatDisplayDate(l.dueDate)}</td>
+              <td>${App.formatDisplayDate(l.returnDate)}</td>
+              <td>
+                ${l.fineAmount > 0
+                  ? `<span class="badge badge-unpaid">${l.daysLate}d late &bull; ${App.formatCurrency(l.fineAmount)}</span>`
+                  : `<span class="badge badge-paid">On Time ($0.00)</span>`}
+              </td>
+              <td class="no-print">
+                ${isLibrarian ? `
+                  <div style="display:flex;gap:0.4rem;">
+                    <button type="button" class="btn btn-sm btn-outline btn-edit-ret" data-id="${App.escapeHtml(l.id)}">Edit</button>
+                    <button type="button" class="btn btn-sm btn-danger btn-del-ret" data-id="${App.escapeHtml(l.id)}">Delete</button>
+                  </div>
+                ` : `<span style="font-size:0.8rem;color:var(--text-soft);">Completed</span>`}
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        if (isLibrarian) {
+          tbody.querySelectorAll('.btn-edit-ret').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const l = App.getDB().loans.find(x => x.id === btn.dataset.id);
+              if (!l) return;
+              document.getElementById('editReturnLoanId').value = l.id;
+              document.getElementById('editReturnNotes').value = l.notes || '';
+              document.getElementById('editReturnModal').classList.add('open');
+            });
+          });
+          tbody.querySelectorAll('.btn-del-ret').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const dbLatest = App.getDB();
+              if (!confirm(`Delete completed return record ${btn.dataset.id}?`)) return;
+              dbLatest.loans = dbLatest.loans.filter(x => x.id !== btn.dataset.id);
+              App.saveDB(dbLatest);
+              App.showToast(`Removed return record ${btn.dataset.id}.`);
+              renderReturnedHistory();
+            });
+          });
+        }
+      }
+
+      document.getElementById('returnForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const loanId = document.getElementById('returnLoanId').value;
+        const returnDate = returnDateInput.value;
+        const notes = document.getElementById('returnNotesInput').value;
+
+        const res = App.returnBook({ loanId, returnDate, notes });
+        if (!res.ok) {
+          App.showToast(res.error, 'error');
+          return;
+        }
+
+        if (res.fineInfo.isLate) {
+          App.showToast(
+            `Returned "${res.book.title}". Late by ${res.fineInfo.daysLate}d — Fine ${App.formatCurrency(res.fineInfo.amount)} added to Fines Ledger!`,
+            'error'
+          );
+        } else {
+          App.showToast(`Returned "${res.book.title}" on time. Shelf copy restored.`);
+        }
+
+        document.getElementById('returnNotesInput').value = '';
+        renderActiveReturnCards();
+        renderReturnPreview();
+        renderReturnedHistory();
+      });
+
+      returnDateInput.addEventListener('change', renderReturnPreview);
+      document.getElementById('activeReturnSearch').addEventListener('input', renderActiveReturnCards);
+      document.getElementById('historySearch').addEventListener('input', renderReturnedHistory);
+
+      const editReturnModal = document.getElementById('editReturnModal');
+      document.getElementById('closeEditReturn').addEventListener('click', () => editReturnModal.classList.remove('open'));
+      document.getElementById('cancelEditReturn').addEventListener('click', () => editReturnModal.classList.remove('open'));
+      document.getElementById('editReturnForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const db = App.getDB();
+        const id = document.getElementById('editReturnLoanId').value;
+        const loan = db.loans.find(l => l.id === id);
+        if (loan) {
+          loan.notes = document.getElementById('editReturnNotes').value.trim();
+          App.saveDB(db);
+          App.showToast(`Updated notes for ${id}.`);
+        }
+        editReturnModal.classList.remove('open');
+        renderReturnedHistory();
+      });
+
+      document.getElementById('btnPrintReturns').addEventListener('click', () => {
+        App.triggerPrintReport('Returns & Late Assessment Report', isLibrarian ? 'All Library Returns & Fine Assessments' : `Patron Returns: ${session.name}`);
+      });
+
+      renderActiveReturnCards();
+      renderReturnPreview();
+      renderReturnedHistory();
+    })();
+  </script>
+</body>
+</html>

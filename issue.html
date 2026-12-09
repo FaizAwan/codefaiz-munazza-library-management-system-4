@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Issue Books — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up">
+    <div class="page-header">
+      <div>
+        <div class="eyebrow" id="issueEyebrow">Circulation &amp; Lending Desk</div>
+        <h1 class="page-title" id="issueTitle">Issue Books</h1>
+        <p class="page-subtitle" id="issueSubtitle">Select a photographed edition from the Royal Collection to issue a 14-day loan.</p>
+      </div>
+      <div class="no-print">
+        <button type="button" class="btn btn-gold" id="btnPrintIssues">&#128424; Print Issued Ledger</button>
+      </div>
+    </div>
+
+    <!-- Split Visual Book Picker + Issue Form -->
+    <section class="split-grid no-print" style="margin-bottom:2rem;">
+      <!-- Left: Visual Book Cover Selector -->
+      <div class="panel">
+        <div class="panel-header" style="margin-bottom:0.9rem;">
+          <div>
+            <h2 class="panel-title">Select Edition Cover</h2>
+            <p style="margin:0.15rem 0 0;font-size:0.84rem;color:var(--text-muted);">Click any book photograph below to preview and issue.</p>
+          </div>
+        </div>
+        <div class="search-input-wrap" style="margin-bottom:1rem;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <input type="text" id="pickerSearch" class="input" placeholder="Filter 24 photographed books by title, category, or author...">
+        </div>
+        <div id="visualBookGrid" class="visual-book-grid" style="max-height:560px;overflow-y:auto;padding-right:6px;"></div>
+      </div>
+
+      <!-- Right: Issue Form with Large Cover Preview -->
+      <div class="panel" style="position:sticky;top:92px;">
+        <h2 class="panel-title" style="margin-bottom:1rem;">Loan Issuance Details</h2>
+
+        <div id="selectedBookPreview" class="selected-book-preview"></div>
+
+        <form id="issueForm">
+          <input type="hidden" id="selectedBookId">
+
+          <div class="form-group">
+            <label class="form-label" for="issueMemberSelect">Borrowing Patron</label>
+            <select id="issueMemberSelect" class="select" required></select>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="issueDateInput">Issue Date</label>
+              <input type="date" id="issueDateInput" class="input" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="dueDateInput">Due Date (14-Day Standard)</label>
+              <input type="date" id="dueDateInput" class="input" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="issueNotesInput">Circulation Notes (Optional)</label>
+            <input type="text" id="issueNotesInput" class="input" placeholder="e.g. Reading Room Collector Edition">
+          </div>
+
+          <div style="background:var(--bg-slate);border-radius:10px;padding:0.75rem 0.9rem;font-size:0.83rem;color:var(--text-muted);margin-bottom:1rem;">
+            Late return policy: Returns past the due date automatically incur <strong>$2.00/day</strong>.
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="btnConfirmIssue" style="width:100%;padding:0.82rem;">
+            Confirm &amp; Issue Book
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Issued Loans Ledger with Search, Edit & Delete -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title" id="ledgerTitle">Active Issued Books Ledger</h2>
+          <p style="margin:0.15rem 0 0;font-size:0.84rem;color:var(--text-muted);">Search, update due dates, or remove issued loan entries.</p>
+        </div>
+      </div>
+
+      <div class="filter-bar no-print" style="margin-bottom:1.1rem;">
+        <div class="search-input-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <input type="text" id="loanSearch" class="input" placeholder="Search issued loans by loan ID, book title, or member...">
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Loan ID</th>
+              <th>Book Edition</th>
+              <th>Member</th>
+              <th>Issue Date</th>
+              <th>Due Date</th>
+              <th>Status</th>
+              <th class="no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="issuedLoansBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Edit Loan Modal -->
+  <div class="modal-backdrop" id="editLoanModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">Edit Issued Loan</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="closeEditLoan">&times;</button>
+      </div>
+      <form id="editLoanForm">
+        <input type="hidden" id="editLoanId">
+        <div class="form-group">
+          <label class="form-label" for="editLoanDueDate">Due Date</label>
+          <input type="date" id="editLoanDueDate" class="input" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="editLoanNotes">Loan Notes</label>
+          <input type="text" id="editLoanNotes" class="input">
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+          <button type="button" class="btn btn-outline" id="cancelEditLoan">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Loan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      const session = App.requireAuth(['librarian', 'member']);
+      if (!session) return;
+
+      const isLibrarian = session.role === 'librarian';
+      App.renderHeader('issue');
+      App.renderFooter();
+
+      if (!isLibrarian) {
+        document.getElementById('issueEyebrow').textContent = 'Member Self-Borrow Desk';
+        document.getElementById('issueTitle').textContent = 'Borrow a Book';
+        document.getElementById('issueSubtitle').textContent = 'Choose a photographed edition below to borrow under your member account.';
+        document.getElementById('ledgerTitle').textContent = 'My Active Borrowed Books';
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      let currentBookId = params.get('bookId') || '';
+
+      const today = App.todayYMD();
+      const issueDateInput = document.getElementById('issueDateInput');
+      const dueDateInput = document.getElementById('dueDateInput');
+      issueDateInput.value = today;
+      dueDateInput.value = App.addDaysYMD(today, 14);
+
+      issueDateInput.addEventListener('change', () => {
+        if (issueDateInput.value) {
+          dueDateInput.value = App.addDaysYMD(issueDateInput.value, 14);
+        }
+      });
+
+      function populateMemberSelect() {
+        const db = App.getDB();
+        const select = document.getElementById('issueMemberSelect');
+        if (isLibrarian) {
+          const activeMembers = db.members.filter(m => m.status === 'active');
+          select.innerHTML = activeMembers.map(m =>
+            `<option value="${App.escapeHtml(m.id)}">${App.escapeHtml(m.name)} (${App.escapeHtml(m.id)} &bull; ${App.escapeHtml(m.tier)})</option>`
+          ).join('');
+          select.disabled = false;
+        } else {
+          select.innerHTML = `<option value="${App.escapeHtml(session.userId)}">${App.escapeHtml(session.name)} (${App.escapeHtml(session.userId)})</option>`;
+          select.disabled = true;
+        }
+      }
+
+      function renderVisualPicker() {
+        const db = App.getDB();
+        const q = document.getElementById('pickerSearch').value.trim().toLowerCase();
+        const books = db.books.filter(b => {
+          if (!q) return true;
+          return `${b.title} ${b.author} ${b.category} ${b.id}`.toLowerCase().includes(q);
+        });
+
+        if (!currentBookId && db.books.length) {
+          const firstAvail = db.books.find(b => b.availableCopies > 0) || db.books[0];
+          currentBookId = firstAvail.id;
+        }
+
+        const grid = document.getElementById('visualBookGrid');
+        grid.innerHTML = books.map(b => {
+          const isSelected = b.id === currentBookId;
+          const isAvail = b.availableCopies > 0;
+          return `
+            <button type="button" class="visual-book-option ${isSelected ? 'selected' : ''} ${isAvail ? '' : 'unavailable'}" data-id="${App.escapeHtml(b.id)}">
+              <img src="${App.escapeHtml(b.image)}" alt="${App.escapeHtml(b.title)}">
+              <div style="font-size:0.72rem;font-weight:600;color:var(--royal-rose);">${App.escapeHtml(b.category)}</div>
+              <div style="font-family:var(--font-serif);font-size:0.95rem;font-weight:700;color:var(--royal-ink);margin:0.15rem 0;line-height:1.2;">${App.escapeHtml(b.title)}</div>
+              <div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:0.35rem;">${App.escapeHtml(b.author)}</div>
+              <span class="badge ${isAvail ? 'badge-available' : 'badge-out'}">${b.availableCopies}/${b.totalCopies} left</span>
+            </button>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('.visual-book-option').forEach(btn => {
+          btn.addEventListener('click', () => {
+            currentBookId = btn.dataset.id;
+            renderVisualPicker();
+            renderSelectedPreview();
+          });
+        });
+      }
+
+      function renderSelectedPreview() {
+        const db = App.getDB();
+        const book = db.books.find(b => b.id === currentBookId) || db.books[0];
+        const preview = document.getElementById('selectedBookPreview');
+        const hiddenId = document.getElementById('selectedBookId');
+        const submitBtn = document.getElementById('btnConfirmIssue');
+
+        if (!book) {
+          preview.innerHTML = '<div>No books in catalogue.</div>';
+          submitBtn.disabled = true;
+          return;
+        }
+
+        hiddenId.value = book.id;
+        const isAvail = book.availableCopies > 0;
+        submitBtn.disabled = !isAvail;
+        submitBtn.textContent = isAvail ? `Issue "${book.title}"` : 'No Available Copies to Issue';
+
+        preview.innerHTML = `
+          <img src="${App.escapeHtml(book.image)}" alt="${App.escapeHtml(book.title)}">
+          <div style="flex:1;">
+            <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--royal-rose);">
+              ${App.escapeHtml(book.category)} &bull; Shelf ${App.escapeHtml(book.shelf)}
+            </div>
+            <h3 style="font-family:var(--font-serif);font-size:1.2rem;margin:0.15rem 0;color:var(--royal-ink);">${App.escapeHtml(book.title)}</h3>
+            <div style="font-size:0.86rem;color:var(--text-muted);margin-bottom:0.45rem;">${App.escapeHtml(book.author)} &bull; ISBN ${App.escapeHtml(book.isbn)}</div>
+            <span class="badge ${isAvail ? 'badge-available' : 'badge-out'}">
+              ${isAvail ? `${book.availableCopies} of ${book.totalCopies} Available` : 'All Copies Checked Out'}
+            </span>
+          </div>
+        `;
+      }
+
+      function renderIssuedLoans() {
+        const db = App.getDB();
+        const q = document.getElementById('loanSearch').value.trim().toLowerCase();
+        const todayStr = App.todayYMD();
+
+        let loans = db.loans.filter(l => l.status === 'issued');
+        if (!isLibrarian) {
+          loans = loans.filter(l => l.memberId === session.userId);
+        }
+
+        loans = loans.filter(l => {
+          if (!q) return true;
+          const book = db.books.find(b => b.id === l.bookId) || {};
+          const member = db.members.find(m => m.id === l.memberId) || {};
+          return `${l.id} ${book.title} ${book.author} ${member.name} ${member.id}`.toLowerCase().includes(q);
+        });
+
+        const tbody = document.getElementById('issuedLoansBody');
+        if (!loans.length) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem;">No active issued books found.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = loans.map(l => {
+          const book = db.books.find(b => b.id === l.bookId) || {};
+          const member = db.members.find(m => m.id === l.memberId) || {};
+          const fine = App.calculateFineDetails(l.dueDate, todayStr);
+          return `
+            <tr>
+              <td><strong>${App.escapeHtml(l.id)}</strong></td>
+              <td>
+                <div class="book-cell">
+                  <img class="book-thumb" src="${App.escapeHtml(book.image || 'assets/images/book-rosewood.jpg')}" alt="${App.escapeHtml(book.title)}">
+                  <div>
+                    <strong>${App.escapeHtml(book.title || l.bookId)}</strong>
+                    <div style="font-size:0.78rem;color:var(--text-muted);">${App.escapeHtml(l.notes || book.author || '')}</div>
+                  </div>
+                </div>
+              </td>
+              <td>${App.escapeHtml(member.name || l.memberId)}</td>
+              <td>${App.formatDisplayDate(l.issueDate)}</td>
+              <td>${App.formatDisplayDate(l.dueDate)}</td>
+              <td>
+                ${fine.isLate
+                  ? `<span class="badge badge-overdue">Overdue ${fine.daysLate}d (${App.formatCurrency(fine.amount)})</span>`
+                  : `<span class="badge badge-available">Issued</span>`}
+              </td>
+              <td class="no-print">
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                  <a href="return.html?loanId=${encodeURIComponent(l.id)}" class="btn btn-sm btn-primary">Return</a>
+                  ${isLibrarian ? `<button type="button" class="btn btn-sm btn-outline btn-edit-loan" data-id="${App.escapeHtml(l.id)}">Edit</button>` : ''}
+                  <button type="button" class="btn btn-sm btn-danger btn-del-loan" data-id="${App.escapeHtml(l.id)}">Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('.btn-edit-loan').forEach(btn => {
+          btn.addEventListener('click', () => openEditLoan(btn.dataset.id));
+        });
+        tbody.querySelectorAll('.btn-del-loan').forEach(btn => {
+          btn.addEventListener('click', () => deleteLoan(btn.dataset.id));
+        });
+      }
+
+      const editModal = document.getElementById('editLoanModal');
+      function openEditLoan(loanId) {
+        const db = App.getDB();
+        const l = db.loans.find(x => x.id === loanId);
+        if (!l) return;
+        document.getElementById('editLoanId').value = l.id;
+        document.getElementById('editLoanDueDate').value = l.dueDate;
+        document.getElementById('editLoanNotes').value = l.notes || '';
+        editModal.classList.add('open');
+      }
+
+      function deleteLoan(loanId) {
+        const db = App.getDB();
+        const loan = db.loans.find(l => l.id === loanId);
+        if (!loan) return;
+        if (!confirm(`Cancel and delete loan ${loan.id}? Available shelf copy will be restored.`)) return;
+        if (loan.status === 'issued') {
+          const book = db.books.find(b => b.id === loan.bookId);
+          if (book) book.availableCopies = Math.min(book.totalCopies, book.availableCopies + 1);
+        }
+        db.loans = db.loans.filter(l => l.id !== loanId);
+        App.saveDB(db);
+        App.showToast(`Loan ${loan.id} deleted and shelf count restored.`);
+        renderVisualPicker();
+        renderSelectedPreview();
+        renderIssuedLoans();
+      }
+
+      document.getElementById('issueForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const bookId = document.getElementById('selectedBookId').value;
+        const memberId = isLibrarian ? document.getElementById('issueMemberSelect').value : session.userId;
+        const issueDate = issueDateInput.value;
+        const dueDate = dueDateInput.value;
+        const notes = document.getElementById('issueNotesInput').value;
+
+        const res = App.issueBook({ bookId, memberId, issueDate, dueDate, notes });
+        if (!res.ok) {
+          App.showToast(res.error, 'error');
+          return;
+        }
+        App.showToast(`Issued "${res.book.title}" to ${res.member.name} (${res.loan.id}).`);
+        document.getElementById('issueNotesInput').value = '';
+        renderVisualPicker();
+        renderSelectedPreview();
+        renderIssuedLoans();
+      });
+
+      document.getElementById('editLoanForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const db = App.getDB();
+        const id = document.getElementById('editLoanId').value;
+        const loan = db.loans.find(l => l.id === id);
+        if (loan) {
+          loan.dueDate = document.getElementById('editLoanDueDate').value;
+          loan.notes = document.getElementById('editLoanNotes').value.trim();
+          App.saveDB(db);
+          App.showToast(`Updated loan ${loan.id}.`);
+        }
+        editModal.classList.remove('open');
+        renderIssuedLoans();
+      });
+
+      document.getElementById('closeEditLoan').addEventListener('click', () => editModal.classList.remove('open'));
+      document.getElementById('cancelEditLoan').addEventListener('click', () => editModal.classList.remove('open'));
+      document.getElementById('pickerSearch').addEventListener('input', renderVisualPicker);
+      document.getElementById('loanSearch').addEventListener('input', renderIssuedLoans);
+      document.getElementById('btnPrintIssues').addEventListener('click', () => {
+        App.triggerPrintReport('Issued Books Report', isLibrarian ? 'All Active Circulation Loans' : `Patron Loans: ${session.name}`);
+      });
+
+      populateMemberSelect();
+      renderVisualPicker();
+      renderSelectedPreview();
+      renderIssuedLoans();
+    })();
+  </script>
+</body>
+</html>

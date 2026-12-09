@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Members Registry — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main class="container fade-in-up" id="membersMain">
+    <div class="page-header">
+      <div>
+        <div class="eyebrow">Librarian Patron Registry</div>
+        <h1 class="page-title">Members Management</h1>
+        <p class="page-subtitle">Search, register, edit, or remove Sovereign Books member accounts and review balances.</p>
+      </div>
+      <div style="display:flex;gap:0.75rem;flex-wrap:wrap;" class="no-print">
+        <button type="button" class="btn btn-primary" id="btnAddMember">+ Register Member</button>
+        <button type="button" class="btn btn-gold" id="btnPrintMembers">&#128424; Print Registry</button>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <div class="search-input-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="M21 21l-4.35-4.35"></path>
+        </svg>
+        <input type="text" id="memberSearch" class="input" placeholder="Search members by name, ID, email, phone, or tier...">
+      </div>
+      <div style="min-width:190px;">
+        <select id="memberTierFilter" class="select">
+          <option value="">All Patron Tiers</option>
+          <option value="Sovereign Patron">Sovereign Patron</option>
+          <option value="Royal Fellow">Royal Fellow</option>
+          <option value="Civic Reader">Civic Reader</option>
+        </select>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member ID</th>
+              <th>Patron Name &amp; Email</th>
+              <th>Tier</th>
+              <th>Phone</th>
+              <th>Active Loans</th>
+              <th>Unpaid Fines</th>
+              <th>Status</th>
+              <th class="no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="membersTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Member Modal -->
+  <div class="modal-backdrop" id="memberModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="memberModalTitle">Register New Member</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="closeMemberModal">&times;</button>
+      </div>
+      <form id="memberForm">
+        <input type="hidden" id="editMemberId">
+
+        <div class="form-group">
+          <label class="form-label" for="memName">Full Name</label>
+          <input type="text" id="memName" class="input" required placeholder="e.g. Sebastian Sterling">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="memEmail">Login Email</label>
+            <input type="email" id="memEmail" class="input" required placeholder="patron@member.org">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="memPassword">Portal Password</label>
+            <input type="text" id="memPassword" class="input" required value="member123">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="memPhone">Phone Number</label>
+            <input type="text" id="memPhone" class="input" required placeholder="+1 (555) 123-4567">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="memTier">Membership Tier</label>
+            <select id="memTier" class="select">
+              <option value="Sovereign Patron">Sovereign Patron</option>
+              <option value="Royal Fellow">Royal Fellow</option>
+              <option value="Civic Reader">Civic Reader</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="memStatus">Account Status</label>
+          <select id="memStatus" class="select">
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+          <button type="button" class="btn btn-outline" id="cancelMemberModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Member</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer id="siteFooter"></footer>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      // Librarian-only screen: Members cannot view or edit other members!
+      const session = App.requireAuth(['librarian']);
+      if (!session) return;
+
+      App.renderHeader('members');
+      App.renderFooter();
+
+      const modal = document.getElementById('memberModal');
+
+      function renderMembers() {
+        const db = App.getDB();
+        const q = document.getElementById('memberSearch').value.trim().toLowerCase();
+        const tier = document.getElementById('memberTierFilter').value;
+
+        const filtered = db.members.filter(m => {
+          if (tier && m.tier !== tier) return false;
+          if (!q) return true;
+          return `${m.id} ${m.name} ${m.email} ${m.phone} ${m.tier}`.toLowerCase().includes(q);
+        });
+
+        const tbody = document.getElementById('membersTableBody');
+        if (!filtered.length) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:2rem;">No matching members found.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = filtered.map(m => {
+          const activeLoans = db.loans.filter(l => l.memberId === m.id && l.status === 'issued').length;
+          const unpaidFines = db.fines
+            .filter(f => f.memberId === m.id && f.status === 'unpaid')
+            .reduce((s, f) => s + Number(f.amount || 0), 0);
+
+          return `
+            <tr>
+              <td><strong>${App.escapeHtml(m.id)}</strong></td>
+              <td>
+                <strong>${App.escapeHtml(m.name)}</strong>
+                <div style="font-size:0.8rem;color:var(--text-muted);">${App.escapeHtml(m.email)}</div>
+              </td>
+              <td><span class="badge badge-available">${App.escapeHtml(m.tier)}</span></td>
+              <td>${App.escapeHtml(m.phone)}</td>
+              <td>${activeLoans}</td>
+              <td><strong style="color:${unpaidFines > 0 ? 'var(--danger-text)' : 'var(--success-text)'};">${App.formatCurrency(unpaidFines)}</strong></td>
+              <td>
+                <span class="badge ${m.status === 'active' ? 'badge-paid' : 'badge-unpaid'}">
+                  ${App.escapeHtml(m.status.toUpperCase())}
+                </span>
+              </td>
+              <td class="no-print">
+                <div style="display:flex;gap:0.4rem;">
+                  <button type="button" class="btn btn-sm btn-outline btn-edit-member" data-id="${App.escapeHtml(m.id)}">Edit</button>
+                  <button type="button" class="btn btn-sm btn-danger btn-del-member" data-id="${App.escapeHtml(m.id)}">Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('.btn-edit-member').forEach(btn => {
+          btn.addEventListener('click', () => openEditMember(btn.dataset.id));
+        });
+        tbody.querySelectorAll('.btn-del-member').forEach(btn => {
+          btn.addEventListener('click', () => deleteMember(btn.dataset.id));
+        });
+      }
+
+      function openAddMember() {
+        document.getElementById('memberModalTitle').textContent = 'Register New Member';
+        document.getElementById('editMemberId').value = '';
+        document.getElementById('memberForm').reset();
+        document.getElementById('memPassword').value = 'member123';
+        modal.classList.add('open');
+      }
+
+      function openEditMember(id) {
+        const db = App.getDB();
+        const m = db.members.find(x => x.id === id);
+        if (!m) return;
+        document.getElementById('memberModalTitle').textContent = `Edit ${m.name}`;
+        document.getElementById('editMemberId').value = m.id;
+        document.getElementById('memName').value = m.name;
+        document.getElementById('memEmail').value = m.email;
+        document.getElementById('memPassword').value = m.password;
+        document.getElementById('memPhone').value = m.phone;
+        document.getElementById('memTier').value = m.tier;
+        document.getElementById('memStatus').value = m.status;
+        modal.classList.add('open');
+      }
+
+      function deleteMember(id) {
+        const db = App.getDB();
+        const activeCount = db.loans.filter(l => l.memberId === id && l.status === 'issued').length;
+        if (activeCount > 0) {
+          App.showToast(`Cannot delete member with ${activeCount} active borrowed book(s).`, 'error');
+          return;
+        }
+        const m = db.members.find(x => x.id === id);
+        if (!m) return;
+        if (!confirm(`Delete member "${m.name}" (${m.id})?`)) return;
+        db.members = db.members.filter(x => x.id !== id);
+        App.saveDB(db);
+        App.showToast(`Removed member "${m.name}".`);
+        renderMembers();
+      }
+
+      document.getElementById('btnAddMember').addEventListener('click', openAddMember);
+      document.getElementById('btnPrintMembers').addEventListener('click', () => {
+        App.triggerPrintReport('Members Registry Report', 'Registered Patrons, Tiers & Active Balances');
+      });
+      document.getElementById('closeMemberModal').addEventListener('click', () => modal.classList.remove('open'));
+      document.getElementById('cancelMemberModal').addEventListener('click', () => modal.classList.remove('open'));
+
+      document.getElementById('memberForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const db = App.getDB();
+        const editId = document.getElementById('editMemberId').value;
+        const email = document.getElementById('memEmail').value.trim();
+
+        const duplicate = db.members.find(m => m.email.toLowerCase() === email.toLowerCase() && m.id !== editId);
+        if (duplicate) {
+          App.showToast('Another member already uses this email address.', 'error');
+          return;
+        }
+
+        const payload = {
+          name: document.getElementById('memName').value.trim(),
+          email,
+          password: document.getElementById('memPassword').value,
+          phone: document.getElementById('memPhone').value.trim(),
+          tier: document.getElementById('memTier').value,
+          status: document.getElementById('memStatus').value
+        };
+
+        if (editId) {
+          const idx = db.members.findIndex(m => m.id === editId);
+          if (idx !== -1) {
+            db.members[idx] = { ...db.members[idx], ...payload };
+            App.saveDB(db);
+            App.showToast(`Updated member "${payload.name}".`);
+          }
+        } else {
+          db.members.unshift({
+            id: App.generateId('M', db.members),
+            ...payload,
+            joinedDate: App.todayYMD()
+          });
+          App.saveDB(db);
+          App.showToast(`Registered "${payload.name}".`);
+        }
+        modal.classList.remove('open');
+        renderMembers();
+      });
+
+      document.getElementById('memberSearch').addEventListener('input', renderMembers);
+      document.getElementById('memberTierFilter').addEventListener('change', renderMembers);
+
+      renderMembers();
+    })();
+  </script>
+</body>
+</html>

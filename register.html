@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Patron Registration — Sovereign Books</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/logo-sovereign.svg">
+  <link rel="stylesheet" href="assets/css/royal-theme.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <div class="login-shell">
+    <!-- Left Royal Visual Panel -->
+    <aside class="login-visual">
+      <img src="assets/images/hero-reading-room.jpg" alt="Sovereign Books Reading Hall">
+      <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(15,23,42,0.25) 0%, rgba(15,23,42,0.88) 100%);"></div>
+      <div class="login-visual-content fade-in-up">
+        <div class="eyebrow" style="color:var(--royal-gold-soft);">Civic Patron Enrollment</div>
+        <h2 style="font-family:var(--font-serif);font-size:2.3rem;line-height:1.15;margin:0 0 0.85rem;">
+          Join the Royal Pavilion Reading Room
+        </h2>
+        <p style="color:#E2E8F0;font-size:0.96rem;margin:0 0 1.4rem;">
+          Create your Sovereign Books patron account in seconds. Your membership is stored directly in our
+          SQLite library database so you can borrow editions, place holds, and track returns immediately.
+        </p>
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+          <img src="assets/images/book-cosmos.jpg" alt="Cosmos Edition" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+          <img src="assets/images/book-1984.jpg" alt="1984 Edition" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+          <img src="assets/images/book-botany.jpg" alt="Botanical Atlas" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+          <img src="assets/images/book-thinking.jpg" alt="Thinking Fast and Slow" style="position:static;opacity:1;width:58px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid var(--royal-gold-soft);">
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Registration Form -->
+    <main class="login-form-area">
+      <div class="login-card fade-in-up">
+        <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1.25rem;">
+          <img src="assets/images/logo-sovereign.svg" alt="Sovereign Books" style="width:42px;height:42px;border-radius:10px;">
+          <div>
+            <h1 style="font-family:var(--font-serif);font-size:1.6rem;margin:0;color:var(--royal-ink);">Create Member Account</h1>
+            <p style="margin:0;font-size:0.84rem;color:var(--text-muted);">Register as a Sovereign Books patron</p>
+          </div>
+        </div>
+
+        <form id="registerForm">
+          <div class="form-group">
+            <label class="form-label" for="regName">Full Name</label>
+            <input type="text" id="regName" class="input" required placeholder="e.g. Beatrice Montgomery">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="regEmail">Email Address</label>
+              <input type="email" id="regEmail" class="input" required placeholder="patron@member.org">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="regPhone">Phone Number</label>
+              <input type="text" id="regPhone" class="input" required placeholder="+1 (555) 234-5678">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="regTier">Patron Tier</label>
+              <select id="regTier" class="select">
+                <option value="Civic Reader">Civic Reader</option>
+                <option value="Royal Fellow">Royal Fellow</option>
+                <option value="Sovereign Patron">Sovereign Patron</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="regPassword">Password</label>
+              <input type="password" id="regPassword" class="input" required minlength="4" placeholder="At least 4 characters">
+            </div>
+          </div>
+
+          <div id="regError" style="display:none;background:var(--danger-bg);color:var(--danger-text);border:1px solid var(--danger-border);padding:0.65rem 0.85rem;border-radius:10px;font-size:0.85rem;margin-bottom:1rem;"></div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:0.82rem;">
+            Register &amp; Enter Member Portal
+          </button>
+        </form>
+
+        <div style="margin-top:1.35rem;padding-top:1rem;border-top:1px solid var(--border-light);text-align:center;font-size:0.88rem;color:var(--text-muted);">
+          Already registered? <a href="login.html" style="color:var(--royal-navy);font-weight:600;">Sign in to your portal &rarr;</a>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    (function () {
+      const App = window.SovereignApp;
+      App.renderHeader('register');
+
+      const errBox = document.getElementById('regError');
+      document.getElementById('registerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        errBox.style.display = 'none';
+        const res = App.registerMember({
+          name: document.getElementById('regName').value,
+          email: document.getElementById('regEmail').value,
+          phone: document.getElementById('regPhone').value,
+          tier: document.getElementById('regTier').value,
+          password: document.getElementById('regPassword').value
+        });
+        if (!res.ok) {
+          errBox.textContent = res.error || 'Unable to create member account.';
+          errBox.style.display = 'block';
+          return;
+        }
+        window.location.href = 'dashboard.html';
+      });
+    })();
+  </script>
+</body>
+</html>
